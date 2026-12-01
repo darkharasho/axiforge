@@ -3,7 +3,7 @@ import { WEAPON_STRENGTH_MIDPOINT, BOON_CONDITION_ICONS, FACT_TYPE_ICONS } from 
 import { escapeHtml, tierLabel, normalizeText, stripGw2Markup, getMajorTraitGrantedSkillIds } from "./utils.js";
 import { computeUpgradeModifiers } from "./stats.js";
 import { getAssumedBoons } from "./equipment.js";
-import { BUFF_FACT_TYPES, computeStats } from "./engine-bridge.js";
+import { BUFF_FACT_TYPES, computeStats, traitedFactsForMode } from "./engine-bridge.js";
 
 let _readOnly = false;
 export function setReadOnly(val) { _readOnly = val; }
@@ -273,7 +273,14 @@ export function resolveEntityFacts(entity) {
   } else {
     baseFacts = Array.isArray(entity.facts) ? entity.facts : [];
   }
-  const traitedFacts = Array.isArray(entity.traitedFacts) ? entity.traitedFacts : [];
+  // The API's traited_facts carry every mode's variant untagged; the requiring
+  // trait's own mode split decides which apply (e.g. Shadestep: Grasping Shadows
+  // grants alacrity only in PvE, regeneration in WvW/PvP — #348).
+  const traitedFacts = traitedFactsForMode(
+    Array.isArray(entity.traitedFacts) ? entity.traitedFacts : [],
+    state.activeCatalog?.traitById || new Map(),
+    gameMode,
+  );
 
   // Apply traited_facts overrides only when using PvE facts as the base.
   // The GW2 API's traited_facts carry PvE-balanced values and reference PvE

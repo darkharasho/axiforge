@@ -10,6 +10,14 @@ Status key: `[ ]` open · `[x]` done · `[~]` in progress · `[?]` needs repro s
 
 ## Bugs
 
+- [ ] **Published builds lose WvW/PvP fact splits** (found fixing #348).
+  `buildPublish.js` enriches stored skills/traits with `facts` and
+  `traitedFacts` only, so the published viewer's boon coverage reads PvE facts
+  for WvW/PvP builds (e.g. Feverish Pulse alacrity, and Shadestep's traited
+  alacrity on Grasping Shadows, which the engine now filters by the trait's
+  `wvwFacts`/`pvpFacts`). Carrying the split arrays changes payloads and the
+  publish fingerprint, so it needs a look at stale-status churn first.
+
 - [ ] **Team publish home: follow-ups** (design:
   `docs/superpowers/specs/2026-10-08-team-publish-home-design.md`). Worker and
   migration 0008 deployed 2026-10-08 (version ed0ff606); all 6 prod teams

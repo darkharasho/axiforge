@@ -390,6 +390,44 @@ describe("resolveEntityFacts — WvW mode traited_facts isolation", () => {
     const statuses = result.map((f) => f.status).filter(Boolean);
     expect(statuses).not.toContain("Alacrity");
   });
+
+  // #348: Grasping Shadows has no split of its own, so its PvE facts are the base
+  // in every mode — the requiring trait's (Shadestep's) split must filter the
+  // traited alacrity/regeneration instead.
+  describe("traited facts follow the requiring trait's mode split (#348)", () => {
+    const shadestep = {
+      id: 2289,
+      facts: [{ type: "Buff", status: "Alacrity", duration: 5, text: "Alacrity" }],
+      wvwFacts: [{ type: "Buff", status: "Regeneration", duration: 3, text: "Regeneration" }],
+      pvpFacts: [{ type: "Buff", status: "Regeneration", duration: 3, text: "Regeneration" }],
+    };
+    const graspingShadows = {
+      facts: [{ type: "Number", text: "Number of Targets", value: 5 }],
+      traitedFacts: [
+        { type: "Buff", status: "Alacrity", duration: 5, apply_count: 1, text: "Alacrity", requires_trait: 2289 },
+        { type: "Buff", status: "Regeneration", duration: 3, apply_count: 1, text: "Regeneration", requires_trait: 2289 },
+      ],
+    };
+    let savedCatalog;
+    beforeEach(() => {
+      savedCatalog = state.activeCatalog;
+      state.activeCatalog = { traitById: new Map([[2289, shadestep]]) };
+    });
+    afterEach(() => { state.activeCatalog = savedCatalog; });
+
+    function statusesIn(gameMode) {
+      state.editor = { gameMode, specializations: [{ majorChoices: { 3: 2289 } }] };
+      return resolveEntityFacts(graspingShadows).map((f) => f.status).filter(Boolean);
+    }
+
+    test("WvW shows regeneration, not alacrity", () => {
+      expect(statusesIn("wvw")).toEqual(["Regeneration"]);
+    });
+
+    test("PvE shows alacrity, not regeneration", () => {
+      expect(statusesIn("pve")).toEqual(["Alacrity"]);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
