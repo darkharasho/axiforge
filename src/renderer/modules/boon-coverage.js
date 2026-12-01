@@ -32,7 +32,7 @@ export function computePartyCoverage(catalog, editor, weaponSkills = [], upgrade
   };
 
   const { boons, conditions } = computeBoons(bridgeState, weaponSkills);
-  const { fields: comboFields, finishers: comboFinishers } = computeCombos(bridgeState, weaponSkills, { filterWeapons: true });
+  const { fields: comboFields, finishers: comboFinishers } = computeCombos(bridgeState, weaponSkills);
 
   return { boons, conditions, comboFields, comboFinishers };
 }
