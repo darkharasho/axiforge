@@ -1,3 +1,9 @@
+## Version v1.7.1 — November 30, 2026
+
+### Bug Fixes
+
+- **Specter's Grasping Shadows no longer shows alacrity in WvW or PvP.** With Shadestep, Grasping Shadows grants alacrity only in PvE; in WvW and PvP it grants regeneration. Party lines, boon coverage and the skill tooltip now follow your build's game mode, and the same applies to any other trait whose effects differ by game mode.
+
 ## Version v1.7.0 — November 28, 2026
 
 ### New Features
