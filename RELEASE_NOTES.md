@@ -1,3 +1,11 @@
+## Version v1.7.2 — November 30, 2026
+
+### Bug Fixes
+
+- **Party coverage now counts both Revenant legends.** Skills from your second legend, such as the Dwarf's Inspiring Reinforcement (stability), were missing unless that legend was active.
+- **Roaring Reveille's boons now count for allies.** The resistance it adds to Call of Valor showed as self-only, so party lines had no resistance source.
+- **Vindicator dodges need their trait.** Imperial Impact, Death Drop and Saint's Shield appeared in party coverage whenever Vindicator was equipped. Now only the dodge from your chosen grandmaster trait is counted.
+
 ## Version v1.7.1 — November 30, 2026
 
 ### Bug Fixes
