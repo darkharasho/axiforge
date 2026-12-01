@@ -6,6 +6,7 @@ import { formatFactHtml } from "../renderer/modules/detail-panel.js";
 import { initMobileDetection } from "./mobile.js";
 import { partyNumberIcon } from "../renderer/modules/library/heroicons.js";
 import { renderNotes } from "./render-notes.js";
+import { buildCCExpandHTML } from "../renderer/modules/comps/comp-boon-coverage.js";
 import { SLOT_ROLES, professionSeriesStyle, slotSeriesStyle } from "../shared/professions.js";
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -566,6 +567,10 @@ function bindPartyCoverageEvents(container, builds) {
         let sources = [];
         try { sources = JSON.parse(pillEl.dataset.sources || "[]"); } catch { /* */ }
         html = buildFinisherExpandHTML(pillEl.dataset.finisherType, sources);
+      } else if (category === "cc") {
+        let sources = [];
+        try { sources = JSON.parse(pillEl.dataset.sources || "[]"); } catch { /* */ }
+        html = buildCCExpandHTML(pillEl.dataset.ccType, sources);
       }
 
       expandEl.innerHTML = html;

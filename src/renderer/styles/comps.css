@@ -2188,7 +2188,8 @@
 .party-cov__pill--boon { --axi-pill-fill: var(--axi-ok); }
 .party-cov__pill--condi { --axi-pill-fill: var(--axi-danger); }
 .party-cov__pill--field,
-.party-cov__pill--finisher {
+.party-cov__pill--finisher,
+.party-cov__pill--cc {
   --axi-pill-fill: var(--axi-series, var(--axi-accent));
 }
 
@@ -2205,7 +2206,8 @@
 .party-cov__pill--boon,
 .party-cov__pill--condi,
 .party-cov__pill--field,
-.party-cov__pill--finisher {
+.party-cov__pill--finisher,
+.party-cov__pill--cc {
   background: var(--axi-pill-fill);
   color: var(--axi-accent-ink);
   box-shadow: var(--axi-shadow-control);
@@ -2213,7 +2215,8 @@
 .party-cov__pill--boon:hover,
 .party-cov__pill--condi:hover,
 .party-cov__pill--field:hover,
-.party-cov__pill--finisher:hover {
+.party-cov__pill--finisher:hover,
+.party-cov__pill--cc:hover {
   background: var(--axi-pill-fill);
   color: var(--axi-accent-ink);
   box-shadow: var(--axi-shadow-control-hover);

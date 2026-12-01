@@ -1,6 +1,6 @@
 // Boon coverage — party-level aggregation wrapper.
 // Core boon computation lives in @axiapps/gw2-data/engine, accessed via engine-bridge.js.
-import { computeBoons, computeCombos } from "./engine-bridge.js";
+import { computeBoons, computeCombos, computeCrowdControl } from "./engine-bridge.js";
 import { state } from "./state.js";
 
 /**
@@ -17,7 +17,8 @@ export function computeBoonCoverage(catalog, editor, weaponSkills = []) {
 }
 
 /**
- * Compute full party coverage for a single build: boons, conditions, combo fields, finishers.
+ * Compute full party coverage for a single build: boons, conditions, combo fields,
+ * finishers, crowd control.
  * Delegates core boon/condition computation to the engine.
  */
 export function computePartyCoverage(catalog, editor, weaponSkills = [], upgradeCatalog = null) {
@@ -34,7 +35,9 @@ export function computePartyCoverage(catalog, editor, weaponSkills = [], upgrade
   const { boons, conditions } = computeBoons(bridgeState, weaponSkills);
   const { fields: comboFields, finishers: comboFinishers } = computeCombos(bridgeState, weaponSkills);
 
-  return { boons, conditions, comboFields, comboFinishers };
+  const crowdControl = computeCrowdControl(bridgeState, weaponSkills);
+
+  return { boons, conditions, comboFields, comboFinishers, crowdControl };
 }
 
 // ---------------------------------------------------------------------------
