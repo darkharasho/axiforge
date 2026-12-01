@@ -90,6 +90,29 @@ function classifyConditionTarget(description, statusName) {
   return "foe";
 }
 
+function isTieredBurst(entity) {
+  return Array.isArray(entity.categories) && entity.categories.includes("Burst");
+}
+
+/**
+ * Warrior bursts list one buff fact per adrenaline level (Arcing Slice: Fury
+ * 8s / 12s / 16s). They are tiers of one application, not three sources, so
+ * keep only the longest — the full-adrenaline burst — for each buff.
+ */
+function keepFullAdrenalineTier(facts) {
+  const best = new Map(); // status|stacks|context → fact
+  let context = null;
+  const keyed = facts.map((fact) => {
+    if (fact.type === "NoData" && fact.text) context = fact.text;
+    if (!BUFF_FACT_TYPES.has(fact.type) || !fact.status) return null;
+    const key = `${fact.status}|${fact.apply_count || 1}|${context}`;
+    const prev = best.get(key);
+    if (!prev || (fact.duration || 0) > (prev.duration || 0)) best.set(key, fact);
+    return key;
+  });
+  return facts.filter((fact, i) => keyed[i] === null || best.get(keyed[i]) === fact);
+}
+
 function analyzeBoons(skills, traits, overrides, activeTraitIds, relics, gameMode) {
   const boonMap = new Map(); // name → { name, sources: [] }
   const condMap = new Map();
@@ -131,6 +154,8 @@ function analyzeBoons(skills, traits, overrides, activeTraitIds, relics, gameMod
         }
       }
     }
+
+    if (isTieredBurst(entity)) facts = keepFullAdrenalineTier(facts);
 
     // Collect all boon names from this entity for ally classification
     const entityBoonNames = [];

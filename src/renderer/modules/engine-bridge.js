@@ -282,15 +282,22 @@ function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = []) {
     for (const id of grantors) if (selectedTraitIds.has(id)) return false;
     return true;
   };
-  for (const skill of allCatalogSkills) {
-    if (!skill || skill.type !== "Profession") continue;
-    if (lacksGrantingTrait(skill)) continue;
-    // Ambushes are resolved by the dedicated pass below, which weapon-gates them
-    // even when the caller didn't ask for weapon filtering.
-    if (_isAmbushSkill(skill)) continue;
+  const professionSkills = allCatalogSkills.filter((skill) =>
+    skill && skill.type === "Profession" &&
+    !lacksGrantingTrait(skill) &&
+    // Ambushes are resolved by the dedicated pass below.
+    !_isAmbushSkill(skill) &&
     // Skip if requires an unselected elite spec
-    if (skill.specialization && !activeSpecIds.has(Number(skill.specialization))) continue;
-    if (needsUnequippedWeapon(skill)) continue;
+    !(skill.specialization && !activeSpecIds.has(Number(skill.specialization))) &&
+    !needsUnequippedWeapon(skill));
+  // An elite spec's own version of a core profession skill replaces it
+  // (Spellbreaker's single-level bursts, Weaver's attunements), so the core
+  // one must not be counted alongside it.
+  const variantKey = (skill) => `${skill.name}|${skill.slot}`;
+  const replacedByElite = new Set(
+    professionSkills.filter((s) => s.specialization).map(variantKey));
+  for (const skill of professionSkills) {
+    if (!skill.specialization && replacedByElite.has(variantKey(skill))) continue;
     if (!seenSkillIds.has(skill.id)) {
       seenSkillIds.add(skill.id);
       resolvedSkills.push(skill);
