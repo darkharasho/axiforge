@@ -5,6 +5,7 @@
 
 import * as _engine from "@axiapps/gw2-data/engine";
 import { BOON_CONDITION_ICONS, GW2_WEAPONS_BY_ID } from "./constants.js";
+import { analyzeCrowdControl } from "./crowd-control.js";
 
 // Normalize CJS interop: Vite dev uses namespace, Rollup prod wraps in { default }
 const engine = _engine.default || _engine;
@@ -374,6 +375,17 @@ export function computeCombos(state, weaponSkills = []) {
   const catalogs = buildEngineCatalogs(state);
   const { resolvedSkills, resolvedTraits } = _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills);
   return analyzeCombos(resolvedSkills, resolvedTraits, ctx.gameMode);
+}
+
+/**
+ * Hard crowd control (stun, daze, knockback, …) the build's skills and traits
+ * apply, from the same resolved skill set boons and combos use (#354).
+ */
+export function computeCrowdControl(state, weaponSkills = []) {
+  const ctx = buildEngineCtx(state);
+  const catalogs = buildEngineCatalogs(state);
+  const { resolvedSkills, resolvedTraits } = _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills);
+  return analyzeCrowdControl(resolvedSkills, resolvedTraits, ctx.gameMode);
 }
 
 /**

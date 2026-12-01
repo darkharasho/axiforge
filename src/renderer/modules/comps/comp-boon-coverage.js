@@ -6,8 +6,9 @@ import { resolveAllWeaponSkills } from "../equipment-weapon-skills.js";
 import {
   BOON_DISPLAY_ORDER, CONDITION_DISPLAY_ORDER, BOON_CONDITION_ICONS,
   COMBO_FIELD_COLORS, COMBO_FIELD_DISPLAY_ORDER,
-  COMBO_FINISHER_COLORS, COMBO_FINISHER_DISPLAY_ORDER,
+  COMBO_FINISHER_COLORS, COMBO_FINISHER_DISPLAY_ORDER, CC_COLORS,
 } from "../constants.js";
+import { CC_DISPLAY_ORDER } from "../crowd-control.js";
 import { getProfessionSvg } from "../profession-icons.js";
 import { formatFactHtml } from "../detail-panel.js";
 import { escapeHtml } from "../utils.js";
@@ -73,6 +74,7 @@ export async function computeCompPartyCoverage(comp, builds, catalogCache, getCa
     const lineCondMap = new Map();
     const lineFieldMap = new Map();
     const lineFinisherMap = new Map(); // keyed by finisher type (Blast, Whirl, Leap, Projectile)
+    const lineCCMap = new Map(); // keyed by CC type (Stun, Daze, Knockback, …)
     const lineBuilds = []; // { profession, eliteSpec } per build in this line
     let hasFilledSlots = false;
 
@@ -199,6 +201,30 @@ export async function computeCompPartyCoverage(comp, builds, catalogCache, getCa
           percent: fin.percent,
         });
       }
+
+      // Aggregate crowd control. count = builds in the line that bring this CC type.
+      const ccTypesThisBuild = new Set();
+      for (const cc of coverage.crowdControl || []) {
+        if (!lineCCMap.has(cc.ccType)) {
+          lineCCMap.set(cc.ccType, { count: 0, sources: [] });
+        }
+        const entry = lineCCMap.get(cc.ccType);
+        if (!ccTypesThisBuild.has(cc.ccType)) {
+          ccTypesThisBuild.add(cc.ccType);
+          entry.count++;
+        }
+        entry.sources.push({
+          sourceName: cc.sourceName,
+          sourceType: cc.sourceType,
+          skillIcon: cc.skillIcon || "",
+          skillDescription: cc.skillDescription || "",
+          skillFacts: cc.skillFacts || [],
+          buildName,
+          profession: build.profession,
+          eliteSpec,
+          profIcon,
+        });
+      }
     }
 
     lineResults.push({
@@ -210,6 +236,7 @@ export async function computeCompPartyCoverage(comp, builds, catalogCache, getCa
       conditions: lineCondMap,
       comboFields: lineFieldMap,
       comboFinishers: lineFinisherMap,
+      crowdControl: lineCCMap,
     });
   }
 
@@ -232,6 +259,7 @@ function _renderPartyLine(line) {
   const condPills = _renderConditionPills(line.conditions || new Map(), line.label);
   const fieldPills = _renderFieldPills(line.comboFields, line.label);
   const finisherPills = _renderFinisherPills(line.comboFinishers, line.label);
+  const ccPills = _renderCCPills(line.crowdControl || new Map(), line.label);
 
   // Profession icons for the collapsed header (SVGs embedded for SPA portability)
   const profIcons = (line.builds || []).map(b => {
@@ -290,6 +318,11 @@ function _renderPartyLine(line) {
           <div class="party-cov__section-label">FINISHERS</div>
           <div class="party-cov__pills">${finisherPills}</div>
           <div class="party-cov__expand" data-expand-for="finishers"></div>
+        </div>
+        <div class="party-cov__section" data-section="cc">
+          <div class="party-cov__section-label">CROWD CONTROL</div>
+          <div class="party-cov__pills">${ccPills}</div>
+          <div class="party-cov__expand" data-expand-for="cc"></div>
         </div>
       </div>
     </div>`;
@@ -415,6 +448,32 @@ function _renderFinisherPills(finisherMap, lineLabel) {
              style="--axi-series: ${colors.text};">
           <span class="party-cov__pill-emoji">${colors.emoji || ""}</span>
           <span class="party-cov__pill-name">${escapeHtml(finisherType)}</span>
+          ${count > 1 ? `<span class="party-cov__pill-badge">&times;${count}</span>` : ""}
+        </button>`;
+    }).join("");
+}
+
+function _renderCCPills(ccMap, lineLabel) {
+  return CC_DISPLAY_ORDER
+    .filter((t) => ccMap.has(t))
+    .map((ccType) => {
+      const entry = ccMap.get(ccType);
+      const count = entry.count || 0;
+      const colors = CC_COLORS[ccType] || { text: "var(--axi-text-faint)" };
+      const sourcesJson = escapeHtml(JSON.stringify(entry.sources));
+
+      return `
+        <button type="button" class="party-cov__pill axi-pill party-cov__pill--cc"
+             data-category="cc"
+             data-cc-type="${escapeHtml(ccType)}"
+             data-count="${count}"
+             data-sources="${sourcesJson}"
+             data-line-label="${escapeHtml(lineLabel)}"
+             data-clickable="true"
+             aria-expanded="false"
+             style="--axi-series: ${colors.text};">
+          <span class="party-cov__pill-emoji">${colors.emoji || ""}</span>
+          <span class="party-cov__pill-name">${escapeHtml(ccType)}</span>
           ${count > 1 ? `<span class="party-cov__pill-badge">&times;${count}</span>` : ""}
         </button>`;
     }).join("");
@@ -582,6 +641,35 @@ function _buildFinisherExpandHTML(finisherType, sources) {
   return `
     <div class="party-cov__expand-header" style="--axi-series: ${colors.text};">
       <span class="party-cov__expand-title">${escapeHtml(finisherType)} — ${sources.length} source${sources.length !== 1 ? "s" : ""}</span>
+    </div>
+    <div class="party-cov__expand-body" style="--axi-series: ${colors.text};">
+      ${sourceRows}
+    </div>`;
+}
+
+export function buildCCExpandHTML(ccType, sources) {
+  const colors = CC_COLORS[ccType] || { text: "var(--axi-text-faint)" };
+
+  const sourceRows = sources.map(s => {
+    const skillIconHtml = s.skillIcon
+      ? `<img src="${escapeHtml(s.skillIcon)}" width="20" height="20" alt="${escapeHtml(s.sourceName)}"
+              class="party-cov__src-skill-icon"
+              data-skill-name="${escapeHtml(s.sourceName)}"
+              data-skill-desc="${escapeHtml(s.skillDescription || "")}"
+              data-skill-icon="${escapeHtml(s.skillIcon)}"
+              data-skill-facts="${escapeHtml(JSON.stringify(s.skillFacts || []))}" />`
+      : "";
+    const traitHtml = s.sourceType === "trait" ? ` <span class="party-cov__src-kit">(trait)</span>` : "";
+    return `<div class="party-cov__src-row">
+      <span class="party-cov__src-icon" title="${escapeHtml(s.buildName || s.eliteSpec || s.profession || "")}">${s.profIcon || ""}</span>
+      ${skillIconHtml}
+      <span class="party-cov__src-name">${escapeHtml(s.sourceName)}${traitHtml}</span>
+    </div>`;
+  }).join("");
+
+  return `
+    <div class="party-cov__expand-header" style="--axi-series: ${colors.text};">
+      <span class="party-cov__expand-title">${escapeHtml(ccType)} — ${sources.length} source${sources.length !== 1 ? "s" : ""}</span>
     </div>
     <div class="party-cov__expand-body" style="--axi-series: ${colors.text};">
       ${sourceRows}
@@ -797,6 +885,10 @@ export function bindPartyCoverageEvents(container) {
         let sources = [];
         try { sources = JSON.parse(pillEl.dataset.sources || "[]"); } catch { /* */ }
         html = _buildFinisherExpandHTML(pillEl.dataset.finisherType, sources);
+      } else if (category === "cc") {
+        let sources = [];
+        try { sources = JSON.parse(pillEl.dataset.sources || "[]"); } catch { /* */ }
+        html = buildCCExpandHTML(pillEl.dataset.ccType, sources);
       }
 
       expandEl.innerHTML = html;

@@ -468,6 +468,20 @@ export const COMBO_FINISHER_COLORS = {
 
 export const COMBO_FINISHER_DISPLAY_ORDER = ["Blast", "Whirl", "Leap", "Projectile"];
 
+// Crowd control pills in party coverage (#354). Display order lives in crowd-control.js.
+export const CC_COLORS = {
+  Stun:      { text: "#e8c860", emoji: "💫" },
+  Daze:      { text: "#c8a8f0", emoji: "😵" },
+  Knockdown: { text: "#e89060", emoji: "⬇️" },
+  Knockback: { text: "#e87070", emoji: "⬅️" },
+  Launch:    { text: "#f0a050", emoji: "🚀" },
+  Pull:      { text: "#70b8e8", emoji: "🪝" },
+  Float:     { text: "#88d8e8", emoji: "🫧" },
+  Sink:      { text: "#5890c8", emoji: "⚓" },
+  Fear:      { text: "#b070d0", emoji: "😱" },
+  Taunt:     { text: "#e05050", emoji: "😠" },
+};
+
 // Fallback icons keyed by GW2 API fact type, for facts missing fact.icon.
 // Icons sourced from render.guildwars2.com via /v2/skills API responses.
 export const FACT_TYPE_ICONS = {
