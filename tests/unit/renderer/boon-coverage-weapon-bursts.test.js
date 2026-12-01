@@ -57,3 +57,48 @@ describe("boon coverage — weapon-specific profession skills", () => {
     expect(names(boons)).toContain("Exalted Hammer");
   });
 });
+
+/**
+ * Core bursts list one boon fact per adrenaline level (Arcing Slice: Fury 8s,
+ * 12s, 16s), and each tier showed up as its own source. Spellbreaker's
+ * single-level bursts replace the core ones, yet both were counted.
+ */
+describe("boon coverage — burst adrenaline tiers", () => {
+  const SPELLBREAKER = 61;
+  const fury = (duration) => ({ type: "Buff", text: "Apply Buff/Condition", status: "Fury", duration, apply_count: 1 });
+  const desc = "Burst. Deliver a circular attack to foes around you, and gain fury.";
+  const CORE = {
+    id: 14375, name: "Arcing Slice", type: "Profession", slot: "Profession_1", weaponType: "Greatsword",
+    specialization: 0, categories: ["Burst"], description: desc, facts: [fury(8), fury(12), fury(16)],
+  };
+  // The API ships a second copy of the core burst with the same facts.
+  const CORE_COPY = { ...CORE, id: 14545 };
+  const SB = { ...CORE, id: 42707, specialization: SPELLBREAKER, facts: [fury(8)] };
+  const ALL = [CORE, CORE_COPY, SB];
+
+  function makeTierState(specializations) {
+    return {
+      editor: { profession: "Warrior", gameMode: "wvw", specializations, skills: {}, equipment: { weapons: { mainhand1: "greatsword" } } },
+      activeCatalog: {
+        skills: ALL,
+        traitById: new Map(),
+        skillById: new Map(ALL.map((s) => [s.id, s])),
+        specializationById: new Map([[SPELLBREAKER, { id: SPELLBREAKER, elite: true, minorTraits: [] }]]),
+      },
+      upgradeCatalog: {},
+    };
+  }
+  const furySources = (state) => computeBoons(state).boons.find((b) => b.name === "Fury").sources;
+
+  test("a tiered burst is one source at its full-adrenaline duration", () => {
+    const sources = furySources(makeTierState([]));
+    expect(sources).toHaveLength(1);
+    expect(sources[0]).toMatchObject({ name: "Arcing Slice", duration: 16 });
+  });
+
+  test("Spellbreaker's burst replaces the core one", () => {
+    const sources = furySources(makeTierState([{ specializationId: SPELLBREAKER, majorChoices: {} }]));
+    expect(sources).toHaveLength(1);
+    expect(sources[0]).toMatchObject({ name: "Arcing Slice", duration: 8 });
+  });
+});
