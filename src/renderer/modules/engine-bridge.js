@@ -196,6 +196,17 @@ function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = [], { filt
     for (const u of skills.utility) { if (u?.id) skillIds.push(u.id); }
   }
   if (skills.elite?.id) skillIds.push(skills.elite.id);
+  // Revenant: the bar holds only the active legend's skills, but both legends
+  // are swapped through in play, so the other legend's heal/utilities/elite are
+  // just as available (#350: a second-slot Dwarf's Inspiring Reinforcement).
+  const legendById = state.activeCatalog?.legendById;
+  if (legendById && Array.isArray(state.editor?.selectedLegends)) {
+    for (const legendId of state.editor.selectedLegends) {
+      const legend = legendId ? legendById.get(legendId) : null;
+      if (!legend) continue;
+      skillIds.push(legend.heal, ...(legend.utilities || []), legend.elite);
+    }
+  }
 
   // Seeded with the weapon slots already in resolvedSkills so no later pass can
   // add the same skill twice (Untamed's unleashed ambush sits in Weapon_1 while
@@ -236,8 +247,33 @@ function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = [], { filt
     if (val) equippedWeapons.add(String(val).toLowerCase());
   }
   const hasEquipped = (skill) => equippedWeapons.has(String(skill.weaponType || "").toLowerCase());
+  // The catalog types every skill an elite spec's traits grant as "Profession",
+  // including ones a *major* trait unlocks (Vindicator's dodge variants: Death
+  // Drop, Imperial Impact, Saint's Shield). Those only exist with that trait
+  // selected (#350). Skills a minor trait grants are always on.
+  const majorGrantors = new Map(); // skillId → Set of major trait ids
+  const minorGranted = new Set();
+  for (const trait of catalogs.traitById?.values?.() || []) {
+    for (const sid of trait?.traitSkillIds || []) {
+      const id = Number(sid);
+      if (trait.slot === "Major") {
+        if (!majorGrantors.has(id)) majorGrantors.set(id, new Set());
+        majorGrantors.get(id).add(Number(trait.id));
+      } else {
+        minorGranted.add(id);
+      }
+    }
+  }
+  const selectedTraitIds = new Set(resolvedTraits.map((t) => Number(t.id)));
+  const lacksGrantingTrait = (skill) => {
+    const grantors = majorGrantors.get(Number(skill.id));
+    if (!grantors || minorGranted.has(Number(skill.id))) return false;
+    for (const id of grantors) if (selectedTraitIds.has(id)) return false;
+    return true;
+  };
   for (const skill of allCatalogSkills) {
     if (!skill || skill.type !== "Profession") continue;
+    if (lacksGrantingTrait(skill)) continue;
     // Ambushes are resolved by the dedicated pass below, which weapon-gates them
     // even when the caller didn't ask for weapon filtering.
     if (_isAmbushSkill(skill)) continue;
