@@ -114,6 +114,9 @@ function analyzeBoons(skills, traits, overrides, activeTraitIds, relics, gameMod
     // Entries with an `overrides` index replace the base fact at that position;
     // entries without `overrides` are appended (e.g., Specter Wells gaining Resistance).
     let facts = baseFacts;
+    // Facts a trait appends to the skill. The skill's description predates the
+    // trait, so it never names these boons (#350).
+    const appendedTraitFacts = new Set();
     const traitedFacts = traitedFactsForMode(entity.traitedFacts, traitById, gameMode);
     if (traitedFacts.length && activeTraitIds && activeTraitIds.size) {
       facts = [...baseFacts];
@@ -124,6 +127,7 @@ function analyzeBoons(skills, traits, overrides, activeTraitIds, relics, gameMod
           facts[overrides] = factData;
         } else if (overrides === undefined || overrides === null) {
           facts.push(factData);
+          appendedTraitFacts.add(factData);
         }
       }
     }
@@ -158,6 +162,13 @@ function analyzeBoons(skills, traits, overrides, activeTraitIds, relics, gameMod
 
       // Determine ally targeting
       let isAlly = isAllyTargeted(description, name, entityBoonNames);
+      // A boon a trait adds goes to whoever the skill already targets: Roaring
+      // Reveille's Resistance on Call of Valor reaches the allies the skill
+      // grants vigor to. The "other boons are named for allies, so this one is
+      // self" rule only makes sense for the skill's own facts.
+      if (!isAlly && appendedTraitFacts.has(fact) && !description.toLowerCase().includes(name.toLowerCase())) {
+        isAlly = isAllyTargeted(description, name, []);
+      }
 
       // Twisted Medicine override
       if (hasTwistedMedicine && entity.categories) {
