@@ -4,7 +4,7 @@
 // Only file that imports from the CJS engine package.
 
 import * as _engine from "@axiapps/gw2-data/engine";
-import { BOON_CONDITION_ICONS } from "./constants.js";
+import { BOON_CONDITION_ICONS, GW2_WEAPONS_BY_ID } from "./constants.js";
 
 // Normalize CJS interop: Vite dev uses namespace, Rollup prod wraps in { default }
 const engine = _engine.default || _engine;
@@ -163,7 +163,7 @@ function _isAmbushSkill(skill) {
  * Shared helper: resolve all skills and traits from state for boon/combo analysis.
  * Handles standard and serialized build formats, flip skills, profession mechanics, bundle skills.
  */
-function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = [], { filterWeapons = false } = {}) {
+function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = []) {
   const resolvedSkills = [...(weaponSkills || []).filter(Boolean)];
   const resolvedTraits = [];
 
@@ -246,7 +246,18 @@ function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = [], { filt
   for (const val of Object.values((state.editor || {}).equipment?.weapons || {})) {
     if (val) equippedWeapons.add(String(val).toLowerCase());
   }
-  const hasEquipped = (skill) => equippedWeapons.has(String(skill.weaponType || "").toLowerCase());
+  // The API spells the harpoon gun "Speargun".
+  const weaponIdOf = (skill) => {
+    const t = String(skill.weaponType || "").toLowerCase();
+    return t === "speargun" ? "harpoon" : t;
+  };
+  const hasEquipped = (skill) => equippedWeapons.has(weaponIdOf(skill));
+  // Weapon-specific profession skills (Warrior bursts and their elite-spec
+  // variants) are only usable with that weapon. Pseudo types such as
+  // Antiquary's "Nothing"/"LargeBundle" artifacts are never equipped, so only
+  // real weapons gate.
+  const needsUnequippedWeapon = (skill) =>
+    GW2_WEAPONS_BY_ID.has(weaponIdOf(skill)) && !hasEquipped(skill);
   // The catalog types every skill an elite spec's traits grant as "Profession",
   // including ones a *major* trait unlocks (Vindicator's dodge variants: Death
   // Drop, Imperial Impact, Saint's Shield). Those only exist with that trait
@@ -279,8 +290,7 @@ function _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills = [], { filt
     if (_isAmbushSkill(skill)) continue;
     // Skip if requires an unselected elite spec
     if (skill.specialization && !activeSpecIds.has(Number(skill.specialization))) continue;
-    // Skip if weapon-filtered and this skill's weapon isn't equipped
-    if (filterWeapons && skill.weaponType && !hasEquipped(skill)) continue;
+    if (needsUnequippedWeapon(skill)) continue;
     if (!seenSkillIds.has(skill.id)) {
       seenSkillIds.add(skill.id);
       resolvedSkills.push(skill);
@@ -352,10 +362,10 @@ export function computeBoons(state, weaponSkills = []) {
  * Compute combo fields/finishers via the engine.
  * Returns { fields, finishers }.
  */
-export function computeCombos(state, weaponSkills = [], { filterWeapons = false } = {}) {
+export function computeCombos(state, weaponSkills = []) {
   const ctx = buildEngineCtx(state);
   const catalogs = buildEngineCatalogs(state);
-  const { resolvedSkills, resolvedTraits } = _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills, { filterWeapons });
+  const { resolvedSkills, resolvedTraits } = _resolveSkillsAndTraits(state, ctx, catalogs, weaponSkills);
   return analyzeCombos(resolvedSkills, resolvedTraits, ctx.gameMode);
 }
 
