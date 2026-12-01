@@ -1,3 +1,11 @@
+## Version v1.7.3 — November 30, 2026
+
+### Bug Fixes
+
+- **Warrior bursts need their weapon.** Party coverage counted every burst whatever you had equipped, so a mace/warhorn Warrior listed Arcing Slice (greatsword) as a fury source. A burst now counts only when its weapon is in one of your weapon sets.
+- **Bursts are listed once.** Arcing Slice appeared three times under fury, once for each adrenaline level. It now shows once, at its full-adrenaline duration.
+- **Elite spec skills replace the core ones.** A Spellbreaker's bursts were counted alongside the core bursts they replace, and the same applied to Weaver's attunements. Only the elite spec's version is counted now.
+
 ## Version v1.7.2 — November 30, 2026
 
 ### Bug Fixes
