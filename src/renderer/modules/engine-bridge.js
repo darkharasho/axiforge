@@ -31,6 +31,7 @@ export const {
   TWO_HAND_WEIGHTS,
   AQUATIC_SLOTS,
   LAND_ONLY_SLOTS,
+  traitedFactsForMode,
 } = engine;
 
 // Cache overrides — loaded once, immutable

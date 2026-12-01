@@ -253,6 +253,66 @@ describe("analyzeBoons — game-mode fact splits", () => {
     expect(analyzeBoons([pveOnly], [], new Map(), new Set(), [], "pve").boons).toHaveLength(1);
   });
 
+  // Issue #348: Shadestep makes Grasping Shadows grant alacrity in PvE but
+  // regeneration in WvW/PvP. The API's traited_facts on the skill carry both
+  // with no mode tag; the trait's wiki split is what says which mode gets which.
+  describe("traited facts follow the requiring trait's mode split", () => {
+    const shadestep = {
+      id: 2289,
+      name: "Shadestep",
+      description: "Shadow Shroud skills provide additional supportive effects to nearby allies and your tethered ally.",
+      facts: [
+        { type: "Buff", status: "Alacrity", apply_count: 1, duration: 5 },
+        { type: "Buff", status: "Protection", apply_count: 1, duration: 5 },
+      ],
+      wvwFacts: [
+        { type: "Buff", status: "Regeneration", apply_count: 1, duration: 3 },
+        { type: "Buff", status: "Protection", apply_count: 1, duration: 5 },
+      ],
+      pvpFacts: [
+        { type: "Buff", status: "Regeneration", apply_count: 1, duration: 3 },
+        { type: "Buff", status: "Protection", apply_count: 1, duration: 5 },
+      ],
+    };
+    const graspingShadows = {
+      id: 63107,
+      name: "Grasping Shadows",
+      description: "Unleash darkness in a targeted area, inflicting conditions on foes and cleansing allies.",
+      facts: [],
+      traitedFacts: [
+        { type: "Buff", status: "Alacrity", apply_count: 1, duration: 5, requires_trait: 2289 },
+        { type: "Buff", status: "Regeneration", apply_count: 1, duration: 3, requires_trait: 2289 },
+      ],
+    };
+
+    function sourcesFor(boon, gameMode) {
+      const { boons } = analyzeBoons([graspingShadows], [shadestep], new Map(), new Set([2289]), [], gameMode);
+      return (boons.find((b) => b.name === boon)?.sources || []).map((s) => s.name);
+    }
+
+    test("WvW: Grasping Shadows is not an alacrity source", () => {
+      expect(sourcesFor("Alacrity", "wvw")).not.toContain("Grasping Shadows");
+      expect(sourcesFor("Regeneration", "wvw")).toContain("Grasping Shadows");
+    });
+
+    test("PvP: Grasping Shadows is not an alacrity source", () => {
+      expect(sourcesFor("Alacrity", "pvp")).not.toContain("Grasping Shadows");
+    });
+
+    test("PvE: Grasping Shadows grants alacrity, not regeneration", () => {
+      expect(sourcesFor("Alacrity", "pve")).toContain("Grasping Shadows");
+      expect(sourcesFor("Regeneration", "pve")).not.toContain("Grasping Shadows");
+    });
+
+    test("requiring trait without a split leaves traited facts alone", () => {
+      const plainTrait = { id: 2289, name: "Shadestep", description: "", facts: shadestep.facts };
+      for (const mode of ["pve", "wvw"]) {
+        const { boons } = analyzeBoons([graspingShadows], [plainTrait], new Map(), new Set([2289]), [], mode);
+        expect(boons.find((b) => b.name === "Alacrity").sources.map((s) => s.name)).toContain("Grasping Shadows");
+      }
+    });
+  });
+
   test("entities with no split are unaffected by game mode", () => {
     const plain = { name: "Plain", description: "", facts: [{ type: "Buff", status: "Fury", apply_count: 1, duration: 3 }] };
     for (const mode of ["pve", "wvw", "pvp"]) {
