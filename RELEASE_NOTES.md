@@ -1,3 +1,10 @@
+## Version v1.7.4 — December 2, 2026
+
+### New Features
+
+- **Crowd control in party coverage.** Party coverage now shows crowd control (CC) alongside boons and conditions, so you can see which builds in a comp bring stuns, knockdowns and other CC.
+- **Sharper boon and condition icons.** Boon and condition icons now use crisp built-in artwork instead of images loaded from the Guild Wars 2 servers, so they look the same everywhere, including skill tooltips.
+
 ## Version v1.7.3 — November 30, 2026
 
 ### Bug Fixes
