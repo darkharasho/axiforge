@@ -164,6 +164,7 @@
 }
 
 .fact-status-icon {
+  object-fit: contain;
   width: 18px;
   height: 18px;
   flex-shrink: 0;

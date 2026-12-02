@@ -1,6 +1,7 @@
 "use strict";
 
 const { computeBoonCoverage, computePartyCoverage } = require("../../../src/renderer/modules/boon-coverage");
+const { BOON_CONDITION_ICONS } = require("../../../src/renderer/modules/constants");
 
 function makeCatalog(overrides = {}) {
   return {
@@ -219,7 +220,8 @@ describe("computeBoonCoverage", () => {
     const catalog = makeCatalog({ skillById: new Map([[100, skill]]) });
     const editor = makeEditor({ skills: { healId: 100, utilityIds: [0, 0, 0], eliteId: 0 } });
     const result = computeBoonCoverage(catalog, editor);
-    expect(result.boons[0].icon).toContain("render.guildwars2.com");
+    expect(result.boons[0].icon).toBe(BOON_CONDITION_ICONS.Might);
+    expect(result.boons[0].icon).not.toContain("render.guildwars2.com");
   });
 
   test("ignores non-buff fact types", () => {

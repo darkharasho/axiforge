@@ -768,7 +768,7 @@ export function formatFactHtml(fact, dmgStats = null, { alacrity = false, burstR
   }
   if (BUFF_FACT_TYPES.has(fact.type)) {
     const text = formatBuffConditionText(fact);
-    const iconUrl = fact.icon || (fact.status && BOON_CONDITION_ICONS[fact.status]) || FACT_TYPE_ICONS[fact.type] || "";
+    const iconUrl = (fact.status && BOON_CONDITION_ICONS[fact.status]) || fact.icon || FACT_TYPE_ICONS[fact.type] || "";
     return iconUrl ? `<img class="fact-status-icon" src="${escapeHtml(iconUrl)}" alt="" aria-hidden="true">${escapeHtml(text)}` : escapeHtml(text);
   }
   // AttributeConversion: converts a % of one attribute into another (e.g. Precision → Ferocity).
