@@ -742,6 +742,7 @@
 }
 
 .boon-coverage__icon img {
+  object-fit: contain;
   width: 24px;
   height: 24px;
   display: block;

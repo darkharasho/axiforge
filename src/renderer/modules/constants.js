@@ -1,4 +1,32 @@
 // GW2 CDN and wiki image base URLs
+// Boon/condition art from gw2-class-icons (bundled; resolves to a URL in Electron and the SPA).
+import boon_aegis from "gw2-class-icons/boons/svg/aegis.svg?url";
+import boon_alacrity from "gw2-class-icons/boons/svg/alacrity.svg?url";
+import boon_fury from "gw2-class-icons/boons/svg/fury.svg?url";
+import boon_might from "gw2-class-icons/boons/svg/might.svg?url";
+import boon_protection from "gw2-class-icons/boons/svg/protection.svg?url";
+import boon_quickness from "gw2-class-icons/boons/svg/quickness.svg?url";
+import boon_regeneration from "gw2-class-icons/boons/svg/regeneration.svg?url";
+import boon_resistance from "gw2-class-icons/boons/svg/resistance.svg?url";
+import boon_resolution from "gw2-class-icons/boons/svg/resolution.svg?url";
+import boon_stability from "gw2-class-icons/boons/svg/stability.svg?url";
+import boon_swiftness from "gw2-class-icons/boons/svg/swiftness.svg?url";
+import boon_vigor from "gw2-class-icons/boons/svg/vigor.svg?url";
+import cond_bleeding from "gw2-class-icons/conditions/svg/bleeding.svg?url";
+import cond_blind from "gw2-class-icons/conditions/svg/blind.svg?url";
+import cond_burning from "gw2-class-icons/conditions/svg/burning.svg?url";
+import cond_chilled from "gw2-class-icons/conditions/svg/chilled.svg?url";
+import cond_confusion from "gw2-class-icons/conditions/svg/confusion.svg?url";
+import cond_crippled from "gw2-class-icons/conditions/svg/crippled.svg?url";
+import cond_fear from "gw2-class-icons/conditions/svg/fear.svg?url";
+import cond_immobile from "gw2-class-icons/conditions/svg/immobile.svg?url";
+import cond_poison from "gw2-class-icons/conditions/svg/poison.svg?url";
+import cond_slow from "gw2-class-icons/conditions/svg/slow.svg?url";
+import cond_taunt from "gw2-class-icons/conditions/svg/taunt.svg?url";
+import cond_torment from "gw2-class-icons/conditions/svg/torment.svg?url";
+import cond_vulnerability from "gw2-class-icons/conditions/svg/vulnerability.svg?url";
+import cond_weakness from "gw2-class-icons/conditions/svg/weakness.svg?url";
+
 export const _RW = "https://render.guildwars2.com/file";
 export const _WK = "https://wiki.guildwars2.com/images";
 
@@ -370,43 +398,43 @@ export const RANGER_PET_FAMILY_SKILLS = new Map([
   [66, { p1: 64699, p2: 66258, p3: 44626 }],  // Siege Turtle (newer) — Supportive
 ]);
 
-// Render CDN icon URLs for boons and conditions, used as fallback when fact.icon is absent.
+// Bundled boon/condition icons (gw2-class-icons SVGs); fallback when fact.icon is absent.
 export const BOON_CONDITION_ICONS = {
   // Boons
-  Aegis:          `${_RW}/DFB4D1B50AE4D6A275B349E15B179261EE3EB0AF/102854.png`,
-  Alacrity:       `${_RW}/4FDAC2113B500104121753EF7E026E45C141E94D/1938787.png`,
-  Fury:           `${_RW}/96D90DF84CAFE008233DD1C2606A12C1A0E68048/102842.png`,
-  Might:          `${_RW}/2FA9DF9D6BC17839BBEA14723F1C53D645DDB5E1/102852.png`,
-  Protection:     `${_RW}/CD77D1FAB7B270223538A8F8ECDA1CFB044D65F4/102834.png`,
-  Quickness:      `${_RW}/D4AB6401A6D6917C3D4F230764452BCCE1035B0D/1012835.png`,
-  Regeneration:   `${_RW}/F69996772B9E18FD18AD0AABAB25D7E3FC42F261/102835.png`,
-  Resistance:     `${_RW}/50BAC1B8E10CFAB9E749A5D910D4A9DCF29EBB7C/961398.png`,
-  Resolution:     `${_RW}/D104A6B9344A2E2096424A3C300E46BC2926E4D7/2440718.png`,
-  Stability:      `${_RW}/3D3A1C2D6D791C05179AB871902D28782C65C244/415959.png`,
-  Swiftness:      `${_RW}/20CFC14967E67F7A3FD4A4B8722B4CF5B8565E11/102836.png`,
-  Vigor:          `${_RW}/58E92EBAF0DB4DA7C4AC04D9B22BCA5ECF0100DE/102843.png`,
+  Aegis: boon_aegis,
+  Alacrity: boon_alacrity,
+  Fury: boon_fury,
+  Might: boon_might,
+  Protection: boon_protection,
+  Quickness: boon_quickness,
+  Regeneration: boon_regeneration,
+  Resistance: boon_resistance,
+  Resolution: boon_resolution,
+  Stability: boon_stability,
+  Swiftness: boon_swiftness,
+  Vigor: boon_vigor,
   // Conditions
-  Bleeding:       `${_RW}/79FF0046A5F9ADA3B4C4EC19ADB4CB124D5F0021/102848.png`,
-  Blinded:        `${_RW}/09770136BB76FD0DBE1CC4267DEED54774CB20F6/102837.png`,
-  Burning:        `${_RW}/B47BF5803FED2718D7474EAF9617629AD068EE10/102849.png`,
-  Chilled:        `${_RW}/28C4EC547A3516AF0242E826772DA43A5EAC3DF3/102839.png`,
-  Confusion:      `${_RW}/289AA0A4644F0E044DED3D3F39CED958E1DDFF53/102880.png`,
-  Crippled:       `${_RW}/070325E519C178D502A8160523766070D30C0C19/102838.png`,
-  Fear:           `${_RW}/30307A6E766D74B6EB09EDA12A4A2DE50E4D76F4/102869.png`,
-  Immobile:       `${_RW}/397A613651BFCA2832B6469CE34735580A2C120E/102844.png`,
-  Poisoned:       `${_RW}/559B0AF9FB5E1243D2649FAAE660CCB338AACC19/102840.png`,
-  Slow:           `${_RW}/F60D1EF5271D7B9319610855676D320CD25F01C6/961397.png`,
-  Taunt:          `${_RW}/02EED459AD65FAF7DF32A260E479C625070841B9/1228472.png`,
-  Torment:        `${_RW}/10BABF2708CA3575730AC662A2E72EC292565B08/598887.png`,
-  Vulnerability:  `${_RW}/3A394C1A0A3257EB27A44842DDEEF0DF000E1241/102850.png`,
-  Weakness:       `${_RW}/6CB0E64AF9AA292E332A38C1770CE577E2CDE0E8/102853.png`,
+  Bleeding: cond_bleeding,
+  Blind: cond_blind,
+  Burning: cond_burning,
+  Chilled: cond_chilled,
+  Confusion: cond_confusion,
+  Crippled: cond_crippled,
+  Fear: cond_fear,
+  Immobile: cond_immobile,
+  Poison: cond_poison,
+  Slow: cond_slow,
+  Taunt: cond_taunt,
+  Torment: cond_torment,
+  Vulnerability: cond_vulnerability,
+  Weakness: cond_weakness,
+  Blinded: cond_blind,
+  Poisoned: cond_poison,
   // Wiki spelling variants of standard conditions
-  Blind:          `${_RW}/09770136BB76FD0DBE1CC4267DEED54774CB20F6/102837.png`,
-  Cripple:        `${_RW}/070325E519C178D502A8160523766070D30C0C19/102838.png`,
-  Chill:          `${_RW}/28C4EC547A3516AF0242E826772DA43A5EAC3DF3/102839.png`,
-  Immobilize:     `${_RW}/397A613651BFCA2832B6469CE34735580A2C120E/102844.png`,
-  Immobilized:    `${_RW}/397A613651BFCA2832B6469CE34735580A2C120E/102844.png`,
-  Poison:         `${_RW}/559B0AF9FB5E1243D2649FAAE660CCB338AACC19/102840.png`,
+  Cripple: cond_crippled,
+  Chill: cond_chilled,
+  Immobilize: cond_immobile,
+  Immobilized: cond_immobile,
 };
 
 // Selectable icons for comp build categories ("tags"). Sourced from the EWW Discord

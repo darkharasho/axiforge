@@ -32,6 +32,6 @@
   },
   "dependencies": {
     "@axiapps/gw2-data": "^0.1.2",
-    "gw2-class-icons": "^0.3.0"
+    "gw2-class-icons": "^0.4.0"
   }
 }

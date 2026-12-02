@@ -910,6 +910,7 @@
 }
 
 .equip-boon-coverage__icon img {
+  object-fit: contain;
   width: 100%;
   height: 100%;
 }
@@ -1001,6 +1002,7 @@
 }
 
 .equip-boons__icon img {
+  object-fit: contain;
   width: 28px;
   height: 28px;
   pointer-events: none;

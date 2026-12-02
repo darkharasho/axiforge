@@ -2751,3 +2751,11 @@
     transform: none !important;
   }
 }
+
+/* Boon/condition art is cropped to the icon (not square); keep its aspect ratio. */
+.party-cov__header-boon,
+.party-cov__pill-icon,
+.party-cov__expand-icon,
+.party-cov__skill-tooltip-icon {
+  object-fit: contain;
+}
