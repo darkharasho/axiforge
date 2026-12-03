@@ -49,7 +49,7 @@ const CATEGORIES = [
   { id: "discord",        label: "Discord",        desc: "Post comps and builds to Discord channels via webhooks.", icon: ICON.discord },
   { id: "publishing",     label: "Publishing",     desc: "Publish your builds to a public web page.",              icon: ICON.publishing },
   { id: "teams",          label: "Teams",          desc: "Share build libraries with your team.",                  icon: ICON.shared },
-  { id: "data",           label: "Data & Cache",   desc: "Manage cached GW2 API data.",                            icon: ICON.data },
+  { id: "data",           label: "Data & Cache",   desc: "Manage cached GW2 API data and back up your settings.",  icon: ICON.data },
 ];
 
 export function initSettingsCallbacks(callbacks) {
@@ -143,6 +143,15 @@ export function initSettingsModal() {
               <button class="settings-modal__btn" id="sm-clear-cache" type="button">Clear API Cache</button>
               <span class="settings-modal__cache-status" id="sm-cache-status"></span>
             </div>
+            <div class="settings-modal__backup" id="sm-backup">
+              <p class="settings-modal__hint">Back up your settings (appearance, Discord webhooks, library view) to a file, then import it after reinstalling or on another PC. Builds and comps are backed up separately with Export All in the library. Sign-ins aren't included.</p>
+              <p class="settings-modal__hint settings-modal__hint--warn">The file contains your Discord webhook URLs. Anyone with them can post to those channels, so don't share it.</p>
+              <div class="settings-modal__cache-row">
+                <button class="settings-modal__btn" id="sm-export-settings" type="button">Export Settings</button>
+                <button class="settings-modal__btn settings-modal__btn--secondary" id="sm-import-settings" type="button">Import Settings</button>
+                <span class="settings-modal__cache-status" id="sm-backup-status"></span>
+              </div>
+            </div>
           </section>
         </div>
         <div class="settings-modal__actions">
@@ -171,6 +180,10 @@ export function initSettingsModal() {
     saveStatus:        document.getElementById("sm-save-status"),
     clearCache:        document.getElementById("sm-clear-cache"),
     cacheStatus:       document.getElementById("sm-cache-status"),
+    backup:            document.getElementById("sm-backup"),
+    exportSettings:    document.getElementById("sm-export-settings"),
+    importSettings:    document.getElementById("sm-import-settings"),
+    backupStatus:      document.getElementById("sm-backup-status"),
     teamsStatus:       document.getElementById("sm-teams-status"),
     teamsOff:          document.getElementById("sm-teams-off"),
     teamsEnable:       document.getElementById("sm-teams-enable"),
@@ -196,6 +209,13 @@ export function initSettingsModal() {
   document.getElementById("sm-cancel").addEventListener("click", _close);
   document.getElementById("sm-done").addEventListener("click", _close);
   _el.clearCache.addEventListener("click", _clearCache);
+  // The web build has no file-backed settings to back up.
+  if (typeof window.desktopApi?.exportSettingsFile !== "function") {
+    _el.backup.hidden = true;
+  } else {
+    _el.exportSettings.addEventListener("click", _exportSettings);
+    _el.importSettings.addEventListener("click", _importSettings);
+  }
   _el.teamsEnable.addEventListener("click", _enableTeams);
   _el.teamCreate.addEventListener("click", _createTeam);
   _el.teamJoin.addEventListener("click", _joinTeam);
@@ -669,6 +689,47 @@ async function _clearCache() {
     _el.cacheStatus.className = "settings-modal__cache-status settings-modal__cache-status--error";
   }
   _el.clearCache.disabled = false;
+}
+
+// ─── Settings backup ────────────────────────────────────────────────────────
+
+function _setBackupStatus(text, ok) {
+  _el.backupStatus.textContent = text;
+  _el.backupStatus.className = `settings-modal__cache-status settings-modal__cache-status--${ok ? "ok" : "error"}`;
+}
+
+async function _exportSettings() {
+  _el.exportSettings.disabled = true;
+  _el.backupStatus.textContent = "";
+  try {
+    // Flush pending webhook edits so the file has what's on screen.
+    await Promise.all([_saveWebhooks("comp"), _saveWebhooks("build")]);
+    const res = await window.desktopApi.exportSettingsFile();
+    if (res?.success) _setBackupStatus("\u2713 Settings exported", true);
+    else if (res?.error) _setBackupStatus(`Export failed: ${res.error}`, false);
+  } catch (err) {
+    _setBackupStatus(`Export failed: ${err?.message || err}`, false);
+  }
+  _el.exportSettings.disabled = false;
+}
+
+async function _importSettings() {
+  _el.importSettings.disabled = true;
+  _el.backupStatus.textContent = "";
+  try {
+    const res = await window.desktopApi.importSettingsFile();
+    if (res?.success) {
+      // Theme, library view and webhooks are all read at startup, so reload
+      // rather than re-applying each one by hand.
+      _setBackupStatus("\u2713 Settings imported, reloading\u2026", true);
+      setTimeout(() => window.location.reload(), 600);
+      return;
+    }
+    if (res?.error) _setBackupStatus(res.error, false);
+  } catch (err) {
+    _setBackupStatus(`Import failed: ${err?.message || err}`, false);
+  }
+  _el.importSettings.disabled = false;
 }
 
 // ─── Discord settings save ───────────────────────────────────────────────────

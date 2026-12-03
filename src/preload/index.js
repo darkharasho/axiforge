@@ -152,6 +152,8 @@ contextBridge.exposeInMainWorld("desktopApi", {
   showError: (title, body) => ipcRenderer.invoke("dialog:error", title, body),
   getSetting: (key) => ipcRenderer.invoke("settings:get", key),
   setSetting: (key, value) => ipcRenderer.invoke("settings:set", key, value),
+  exportSettingsFile: () => ipcRenderer.invoke("settings-file:export"),
+  importSettingsFile: () => ipcRenderer.invoke("settings-file:import"),
   shareCompToDiscord: (compId, webhookIds) => ipcRenderer.invoke("discord:share-comp", compId, webhookIds),
   listCompWebhooks: () => ipcRenderer.invoke("discord:list-comp-webhooks"),
   shareBuildToDiscord: (buildId, webhookIds) => ipcRenderer.invoke("discord:share-build", buildId, webhookIds),

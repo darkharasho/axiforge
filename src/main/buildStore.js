@@ -510,6 +510,23 @@ class BuildStore {
     this.#settingsQueue = op.catch(() => {});
     return op;
   }
+
+  // Waits for queued setSetting writes so the snapshot is never mid-update.
+  async getAllSettings() {
+    await this.#settingsQueue;
+    return { ...(await this.#readJson(this.settingsPath, {})) };
+  }
+
+  // Overwrites the given keys in one write; keys not in `patch` are kept.
+  mergeSettings(patch) {
+    const op = this.#settingsQueue.then(async () => {
+      const data = await this.#readJson(this.settingsPath, {});
+      Object.assign(data, patch);
+      await this.#writeJson(this.settingsPath, data);
+    });
+    this.#settingsQueue = op.catch(() => {});
+    return op;
+  }
 }
 
 function normalizeBuild(input, fallbackCreatedAt) {
