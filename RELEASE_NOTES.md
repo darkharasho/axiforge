@@ -1,3 +1,9 @@
+## Version v1.7.5 — December 2, 2026
+
+### New Features
+
+- **Back up your settings.** Settings → Data & Cache has a new Backup section. **Export Settings** saves your settings (appearance, Discord webhooks and threads, library view and more) to a file, and **Import Settings** restores them, for example after moving to a new PC. Sign-ins and window position aren't included, and your builds still use Export All. The file contains your Discord webhook URLs, so keep it private.
+
 ## Version v1.7.4 — December 2, 2026
 
 ### New Features
