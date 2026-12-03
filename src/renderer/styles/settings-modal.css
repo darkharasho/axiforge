@@ -471,6 +471,18 @@
   color: var(--danger-text);
 }
 
+.settings-modal__backup {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.settings-modal__backup[hidden] { display: none; }
+
+.settings-modal__backup .settings-modal__hint + .settings-modal__hint { margin-top: 6px; }
+
+.settings-modal__hint--warn { color: var(--axi-warn); }
+
 /* ── Theme picker ───────────────────────────────────────────────────────── */
 
 .settings-modal__theme-grid {

@@ -52,6 +52,7 @@ const { serializeCompForPublish, getCompPublishBuildIds } = require("./compPubli
 const { formatStamp, planFormatMigrations } = require("./formatMigration");
 const { initAutoUpdate } = require("./autoUpdate");
 const { registerAxicodeFileHandlers } = require("./axicodeFile");
+const { registerSettingsFileHandlers } = require("./settingsFile");
 const { createLocalApi, generateToken, httpError } = require("./localApi");
 const { writeDiscoveryFile, removeDiscoveryFileSync } = require("./localApiDiscovery");
 const { parseCliFlags } = require("./cliFlags");
@@ -633,6 +634,7 @@ function openMainWindow(savedBounds = lastSavedBounds) {
   }
   if (!axicodeHandlersRegistered) {
     registerAxicodeFileHandlers(() => mainWindow);
+    registerSettingsFileHandlers(() => mainWindow, store, { onImported: recheckAccess });
     axicodeHandlersRegistered = true;
   }
   return mainWindow;
