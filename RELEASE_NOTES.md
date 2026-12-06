@@ -1,3 +1,9 @@
+## Version v1.7.7 — December 6, 2026
+
+### Bug Fixes
+
+- **Crowd control in party compositions.** The Crowd Control row in a comp's party coverage was missing most skill CC, because the stuns, dazes, knockdowns, knockbacks, launches, pulls, floats and sinks that skills list on the wiki were dropped. Only trait CC and fears/taunts showed up. Skills like Well of Silence, Shadowfall, Gravity Well, Tides of Time, Wrathful Grasp, Temporal Rift, Earthquake, Updraft and spear CC now count again. Jade Winds' stun and Forced Engagement's taunt still don't show, because the wiki doesn't list them as standard CC.
+
 ## Version v1.7.6 — December 5, 2026
 
 ### New Features
