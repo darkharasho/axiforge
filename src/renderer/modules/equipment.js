@@ -10,7 +10,7 @@ import {
 } from "./constants.js";
 import { escapeHtml } from "./utils.js";
 import { computeSlotStats, computeUpgradeModifiers, computeStatBreakdown } from "./stats.js";
-import { computeStats, computeBoons, computeFuryCritModifier, computePassiveCritModifier, computeBerserkCritModifier, computeFuryStatBonuses, computeMightPerStack, computeBoonConditionalTraitBonuses, FURY_CRIT_CHANCE, FURY_CRIT_CHANCE_WVW, STACKING_SIGIL_DEFS, SIGNET_PASSIVE_BUFFS, SIGNET_ACTIVE_EFFECTS, getActiveTraitBuffDefs } from "./engine-bridge.js";
+import { computeStats, computeBoons, computeFuryCritModifier, computePassiveCritModifier, computeBerserkCritModifier, computeFuryStatBonuses, computeMightPerStack, computeBoonConditionalTraitBonuses, FURY_CRIT_CHANCE, FURY_CRIT_CHANCE_WVW, STACKING_SIGIL_DEFS, SIGNET_PASSIVE_BUFFS, SIGNET_ACTIVE_EFFECTS, getActiveTraitBuffDefs, getActiveConditionalToggleDefs, computeToggleCritModifier } from "./engine-bridge.js";
 import { renderCoverageStrip } from "./boon-coverage.js";
 import { bindHoverPreview, selectDetail } from "./detail-panel.js";
 import { getProfessionSvg } from "./profession-icons.js";
@@ -1475,8 +1475,11 @@ export function renderEquipmentPanel() {
 
   // Stacking trait buffs (e.g. Attacker's Insight) — only for builds with the trait
   activeTraitBuffDefs = getActiveTraitBuffDefs(state);
+  // Conditional buff toggles (#359) share _traitBuffStacks as key → 0/1.
+  const activeToggleDefs = getActiveConditionalToggleDefs(state);
   for (const key of Object.keys(_traitBuffStacks)) {
-    if (!activeTraitBuffDefs.some((d) => d.key === key)) delete _traitBuffStacks[key];
+    if (!activeTraitBuffDefs.some((d) => d.key === key)
+      && !activeToggleDefs.some((d) => d.key === key)) delete _traitBuffStacks[key];
   }
 
   if (activeTraitBuffDefs.length > 0) {
@@ -1549,6 +1552,71 @@ export function renderEquipmentPanel() {
     }
 
     boonsSection.append(traitBar);
+  }
+
+  // Conditional buff toggles (#359) — situational crit the player opts into
+  // (Hunter's Tactics flanking, Relic of Mistburn might threshold).
+  if (activeToggleDefs.length > 0) {
+    const toggleLabel = document.createElement("div");
+    toggleLabel.className = "equip-boons__sigil-label";
+    toggleLabel.textContent = "Conditional Buffs";
+    boonsSection.append(toggleLabel);
+
+    const toggleBar = document.createElement("div");
+    toggleBar.className = "equip-boons__bar equip-boons__bar--sigils";
+    const isWvwToggle = state.editor.gameMode === "wvw";
+
+    for (const def of activeToggleDefs) {
+      const on = (_traitBuffStacks[def.key] || 0) > 0;
+      const icon = def.traitId
+        ? state.activeCatalog?.traitById?.get(def.traitId)?.icon || ""
+        : state.upgradeCatalog?.relicByName?.get(def.relicName)?.icon || "";
+      const trait = def.traitId ? state.activeCatalog?.traitById?.get(def.traitId) : null;
+      const critFact = trait?.facts?.filter((f) => f.type === "Percent" && f.text === "Critical Chance Increase") || [];
+      const crit = def.critChance
+        ? (isWvwToggle ? def.critChance.wvw : def.critChance.pve)
+        : (critFact[isWvwToggle ? Math.min(1, critFact.length - 1) : 0]?.percent || 0);
+
+      const item = document.createElement("div");
+      item.className = "equip-boons__item";
+
+      const iconWrap = document.createElement("div");
+      iconWrap.className = "equip-boons__icon equip-boons__icon--sigil" + (on ? " equip-boons__icon--on" : "");
+      if (icon) {
+        const img = document.createElement("img");
+        img.src = icon;
+        img.alt = def.label;
+        img.width = 28;
+        img.height = 28;
+        iconWrap.append(img);
+      }
+
+      const tooltip = document.createElement("div");
+      tooltip.className = "equip-boons__tooltip";
+      tooltip.innerHTML =
+        `<div class="equip-boons__tip-title">${def.label}${on ? " (on)" : ""}</div>` +
+        (crit ? `<div class="equip-boons__tip-effect">+${crit}% Critical Chance</div>` : "") +
+        `<div class="equip-boons__tip-note">${def.condition}. Click to ${on ? "turn off" : "assume it"}.</div>`;
+      item.append(tooltip);
+
+      const toggle = (e) => {
+        e.preventDefault();
+        _traitBuffStacks[def.key] = on ? 0 : 1;
+        _render();
+      };
+      iconWrap.addEventListener("click", toggle);
+      iconWrap.addEventListener("contextmenu", toggle);
+      item.append(iconWrap);
+
+      const label = document.createElement("div");
+      label.className = "equip-boons__label" + (on ? " equip-boons__label--on" : "");
+      label.textContent = def.label;
+      item.append(label);
+
+      toggleBar.append(item);
+    }
+
+    boonsSection.append(toggleBar);
   }
 
   // Signet toggles — 3 states per signet:
@@ -1692,7 +1760,8 @@ export function renderEquipmentPanel() {
   const furyCrit = _assumedBoons.fury ? furyCritPct : 0;
   const passiveCrit = computePassiveCritModifier(state);
   const berserkCrit = computeBerserkCritModifier(state);
-  const critChance = Math.min(100, ((computed.Precision || 1000) - 895) / 21.0 + popMod("Critical Chance") + furyCrit + passiveCrit + berserkCrit);
+  const toggleCrit = computeToggleCritModifier(state, _traitBuffStacks);
+  const critChance = Math.min(100, ((computed.Precision || 1000) - 895) / 21.0 + popMod("Critical Chance") + furyCrit + passiveCrit + berserkCrit + toggleCrit);
   const critDamage = 150 + (computed.Ferocity || 0) / 15.0 + popMod("Critical Damage");
   const condDuration = (computed.Expertise || 0) / 15.0 + popMod("Condition Duration");
   const boonDuration = (computed.Concentration || 0) / 15.0 + popMod("Boon Duration");
@@ -1769,7 +1838,7 @@ export function renderEquipmentPanel() {
     if (row.derived) {
       const rightEl = document.createElement("div");
       rightEl.className = "equip-stat-cell equip-stat-cell--derived";
-      const isDerivedBoosted = (_assumedBoons.fury && row.derived === "Crit Chance")
+      const isDerivedBoosted = ((_assumedBoons.fury || toggleCrit > 0) && row.derived === "Crit Chance")
         || (row.derivedKey && traitBonuses[row.derivedKey] > 0);
       rightEl.innerHTML = `<span class="equip-stat-label">${row.derived}</span><span class="equip-stat-value equip-stat-value--derived${isDerivedBoosted ? " equip-stat-value--boosted" : ""}">${row.derivedVal}</span>`;
       rowEl.append(rightEl);

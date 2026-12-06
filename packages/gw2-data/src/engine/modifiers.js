@@ -191,12 +191,16 @@ function collectModifiers(ctx, catalogs, overrides) {
     // attributes while the player actually has that boon, so they are gated the same way
     // fury traits are — on the assumed-boon selection rather than applied unconditionally.
     const boonCond = override?.boonConditional || null;
-    const condition = override?.berserkConditional ? "berserk"
+    // toggleConditional traits (Hunter's Tactics) only apply while the player opts
+    // in via the Conditional Buffs toggle of the same key (ctx.traitBuffStacks).
+    const condition = override?.toggleConditional ? "toggle"
+      : override?.berserkConditional ? "berserk"
       : boonCond ? "boon"
       : override?.unconditionalStats ? null
       : fury ? "fury" : null;
     const conditionBoon = boonCond?.boon || null;
     const conditionMinStacks = boonCond?.minStacks || 0;
+    const conditionToggle = override?.toggleConditional || null;
 
     // 4. AttributeAdjust facts — flatBonus
     //    Skip for traits with mightOverride (the bonus is folded into per-stack values)
@@ -234,6 +238,7 @@ function collectModifiers(ctx, catalogs, overrides) {
           condition,
           conditionBoon,
           conditionMinStacks,
+          ...(conditionToggle && { conditionToggle }),
         });
       }
     }
@@ -282,6 +287,7 @@ function collectModifiers(ctx, catalogs, overrides) {
           condition,
           conditionBoon,
           conditionMinStacks,
+          ...(conditionToggle && { conditionToggle }),
         });
       }
     }

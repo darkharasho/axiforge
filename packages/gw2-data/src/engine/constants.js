@@ -212,6 +212,22 @@ const STACKING_TRAIT_BUFF_DEFS = [
 ];
 
 // ---------------------------------------------------------------------------
+// Conditional buff toggles
+// ---------------------------------------------------------------------------
+// On/off situational effects the player opts into in the Equipment panel. The
+// toggle state shares ctx.traitBuffStacks (key → 0/1) with the stacking buffs.
+// Trait toggles gate the trait's own modifiers (toggleConditional override);
+// relic toggles add critChance (keyed by game mode) while that relic is equipped.
+const CONDITIONAL_BUFF_TOGGLE_DEFS = [
+  // Hunter's Tactics (Ranger Skirmishing minor): +10% crit when flanking or vs a defiant foe
+  { traitId: 1068, key: "huntersTactics", label: "Hunter's Tactics",
+    condition: "Flanking or hitting a defiant foe" },
+  // Relic of Mistburn: +10% crit (5% WvW) while at or above the might threshold
+  { relicName: "Relic of Mistburn", relicId: 104994, key: "relicMistburn", label: "Relic of Mistburn",
+    condition: "At or above the might threshold", critChance: { pve: 10, wvw: 5 } },
+];
+
+// ---------------------------------------------------------------------------
 // Signet passive buffs
 // ---------------------------------------------------------------------------
 // The GW2 API does not expose these values; maintained as a static map.
@@ -358,6 +374,7 @@ module.exports = {
   BERSERK_CRIT_CHANCE_WVW,
   STACKING_SIGIL_DEFS,
   STACKING_TRAIT_BUFF_DEFS,
+  CONDITIONAL_BUFF_TOGGLE_DEFS,
   SIGNET_PASSIVE_BUFFS,
   SIGNET_ACTIVE_EFFECTS,
   BOON_NAMES,
