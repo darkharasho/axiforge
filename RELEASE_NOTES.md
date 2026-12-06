@@ -1,3 +1,9 @@
+## Version v1.7.6 — December 5, 2026
+
+### New Features
+
+- **Conditional crit buffs.** The Boons section of the Equipment panel has a new **Conditional Buffs** row under Trait Stacks. **Hunter's Tactics** (Ranger, Skirmishing) no longer adds +10% critical chance all the time, which made crit read 10% higher than in-game. Switch it on there to count it when you're flanking or hitting a defiant foe. **Relic of Mistburn** gets its own toggle while equipped and adds its crit when you're at or above the might threshold: +10% in PvE, +5% in WvW.
+
 ## Version v1.7.5 — December 2, 2026
 
 ### New Features
