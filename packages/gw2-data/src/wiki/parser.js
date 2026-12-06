@@ -38,14 +38,21 @@ const SKIP_TYPES = new Set([
   "dismounts",
   "misc",
   "blade",
-  "launch",
-  "knockback",
-  "pull",
-  "knockdown",
-  "float",
-  "sink",
-  "daze",
-  "stun",
+]);
+
+// Crowd-control fact types → the API fact shape for them. The API reports a
+// timed CC as a Time fact and a displacement as a Distance fact, both named
+// after the CC; party coverage reads CC from exactly that (#361). Wiki facts
+// replace a skill's API facts, so dropping these lost every skill's CC.
+const CC_FACT_TYPES = new Map([
+  ["stun", { name: "Stun", type: "Time", valueKey: "duration" }],
+  ["daze", { name: "Daze", type: "Time", valueKey: "duration" }],
+  ["knockdown", { name: "Knockdown", type: "Time", valueKey: "duration" }],
+  ["float", { name: "Float", type: "Time", valueKey: "duration" }],
+  ["sink", { name: "Sink", type: "Time", valueKey: "duration" }],
+  ["knockback", { name: "Knockback", type: "Distance", valueKey: "distance" }],
+  ["launch", { name: "Launch", type: "Distance", valueKey: "distance" }],
+  ["pull", { name: "Pull", type: "Distance", valueKey: "distance" }],
 ]);
 
 const BOONS = new Set([
@@ -322,6 +329,18 @@ function mapWikiFactToApiFact(factType, positional, params, isWvw, isUniversal) 
   // ── Unblockable ───────────────────────────────────────────────────────
   if (type === "unblockable") {
     return { type: "Unblockable", text: "Unblockable", value: true };
+  }
+
+  // ── Crowd control ─────────────────────────────────────────────────────
+  // {{skill fact|daze|2}}, {{skill fact|daze alt|0.25|game mode=wvw pvp}},
+  // {{skill fact|pull|alt=Width|300}}. `control` names the CC even when the
+  // alt label doesn't (Temporal Rift labels its pull "Width").
+  const cc = CC_FACT_TYPES.get(type.replace(/\s+alt$/, ""));
+  if (cc) {
+    const label = params.alt ? stripWikiMarkup(params.alt).trim() : "";
+    const fact = { type: cc.type, text: label || cc.name, control: cc.name };
+    if (positional[0] && !isNaN(parseFloat(stripWikiMarkup(positional[0])))) fact[cc.valueKey] = pos0Num();
+    return fact;
   }
 
   // ── Effect ────────────────────────────────────────────────────────────

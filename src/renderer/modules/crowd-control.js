@@ -6,7 +6,10 @@
 //     sometimes qualified ("Close-Range Stun", "Initial Daze", "Weakened Foe Knockdown");
 //   - a Distance/Number fact for displacement ("Knockback", "Launch", "Pull",
 //     "Maximum Pushback");
-//   - a Buff/PrefixedBuff fact whose status is the CC ("Fear", "Taunt", "Daze").
+//   - a Buff/PrefixedBuff fact whose status is the CC ("Fear", "Taunt", "Daze"),
+//     or a wiki effect labelled with it (Tides of Time: "Temporal Stasis", alt=Stun);
+//   - a wiki-parsed fact tagged with `control` (the parser sets it on every CC
+//     fact, including ones the wiki labels by something else, e.g. "Width").
 // Lookalikes that are NOT CC on a foe are excluded explicitly: stun breaks,
 // self-stuns, "Missile Launch Interval", "Blades Launched", "Time Sink",
 // "Defiant Stance", defiance-damage numbers.
@@ -31,7 +34,9 @@ const TEXT_PATTERNS = [
 const EXCLUDED_TEXT = /self-stun|breaks? stun|stun ?break|interval|launched|defian|damage|recharge|radius|increase|per hit/i;
 
 const CONTROL_FACT_TYPES = new Set(["Time", "Distance", "Number", "NoData"]);
-const BUFF_FACT_TYPES = new Set(["Buff", "PrefixedBuff"]);
+// Same set as BUFF_FACT_TYPES in packages/gw2-data/src/engine/constants.js
+// (renderer modules other than engine-bridge.js don't import the CJS engine).
+const BUFF_FACT_TYPES = new Set(["Buff", "ApplyBuffCondition", "PrefixedBuff"]);
 const STATUS_TO_CC = new Map(CC_DISPLAY_ORDER.map((t) => [t.toLowerCase(), t]));
 
 function _factsForMode(entity, gameMode) {
@@ -43,9 +48,10 @@ function _factsForMode(entity, gameMode) {
 /** The CC type a single fact applies, or null. */
 export function ccTypeOfFact(fact) {
   if (!fact || typeof fact !== "object") return null;
+  if (typeof fact.control === "string") return STATUS_TO_CC.get(fact.control.trim().toLowerCase()) || null;
   if (BUFF_FACT_TYPES.has(fact.type)) {
-    const status = typeof fact.status === "string" ? fact.status.trim().toLowerCase() : "";
-    return STATUS_TO_CC.get(status) || null;
+    const name = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+    return STATUS_TO_CC.get(name(fact.status)) || STATUS_TO_CC.get(name(fact.text)) || null;
   }
   if (!CONTROL_FACT_TYPES.has(fact.type)) return null;
   const text = String(fact.text || "");
