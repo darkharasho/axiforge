@@ -86,6 +86,10 @@
     },
     "description": "Imbued Haste: +250 Condition Damage/Healing Power/Vitality only while affected by quickness"
   },
+  "trait:1068": {
+    "toggleConditional": "huntersTactics",
+    "description": "Hunter's Tactics (Ranger Skirmishing minor): +10% crit only when flanking or hitting a defiant foe — gated on the Conditional Buffs toggle in the Equipment panel (#359)"
+  },
   "trait:519": {
     "boonConditional": {
       "boon": "regeneration"

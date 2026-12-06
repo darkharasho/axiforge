@@ -21,6 +21,7 @@ export const {
   BERSERK_CRIT_CHANCE_WVW,
   STACKING_SIGIL_DEFS,
   STACKING_TRAIT_BUFF_DEFS,
+  CONDITIONAL_BUFF_TOGGLE_DEFS,
   SIGNET_PASSIVE_BUFFS,
   SIGNET_ACTIVE_EFFECTS,
   BOON_NAMES,
@@ -73,6 +74,7 @@ export function buildEngineCtx(state, assumedBoons = null, sigilStacks = null, a
       enrichment: equipment.enrichment ? Number(equipment.enrichment) : null,
       food: equipment.food ? Number(equipment.food) : null,
       utility: equipment.utility ? Number(equipment.utility) : null,
+      relic: equipment.relic || null,
     },
     gameMode: editor.gameMode || "pve",
     underwaterMode: isUnderwater,
@@ -143,6 +145,40 @@ export function computeStats(state, assumedBoons = null, sigilStacks = null, act
 export function getActiveTraitBuffDefs(state) {
   const ids = collectActiveTraitIds(buildEngineCtx(state), buildEngineCatalogs(state));
   return engine.STACKING_TRAIT_BUFF_DEFS.filter((def) => ids.has(def.traitId));
+}
+
+/**
+ * Conditional buff toggles (#359) that apply to the current build: trait toggles
+ * whose trait is active, and relic toggles whose relic is equipped.
+ */
+export function getActiveConditionalToggleDefs(state) {
+  const ids = collectActiveTraitIds(buildEngineCtx(state), buildEngineCatalogs(state));
+  const relic = state.editor?.equipment?.relic || "";
+  return engine.CONDITIONAL_BUFF_TOGGLE_DEFS.filter((def) =>
+    def.traitId ? ids.has(def.traitId) : (!!relic && def.relicName === relic));
+}
+
+/**
+ * Crit % contributed by switched-on conditional buff toggles: toggle-gated trait
+ * crit (Hunter's Tactics) plus relic crit (Relic of Mistburn). Mirrors the engine.
+ */
+export function computeToggleCritModifier(state, toggles) {
+  if (!toggles) return 0;
+  const ctx = buildEngineCtx(state);
+  const catalogs = buildEngineCatalogs(state);
+  const mods = engineCollectModifiers(ctx, catalogs, getOverrides());
+  let bonus = 0;
+  for (const mod of mods) {
+    if (mod.type === "critChance" && mod.condition === "toggle" && (toggles[mod.conditionToggle] || 0) > 0) {
+      bonus += mod.value;
+    }
+  }
+  const isWvw = ctx.gameMode === "wvw";
+  for (const def of getActiveConditionalToggleDefs(state)) {
+    if (!def.relicName || !def.critChance || (toggles[def.key] || 0) <= 0) continue;
+    bonus += isWvw ? def.critChance.wvw : def.critChance.pve;
+  }
+  return bonus;
 }
 
 // Matches the "Ambush." / "Unleashed Ambush." prefix the GW2 API puts on every

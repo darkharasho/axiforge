@@ -18,6 +18,7 @@ const {
   BERSERK_CRIT_CHANCE_WVW,
   STACKING_SIGIL_DEFS,
   STACKING_TRAIT_BUFF_DEFS,
+  CONDITIONAL_BUFF_TOGGLE_DEFS,
   SIGNET_PASSIVE_BUFFS,
   SIGNET_ACTIVE_EFFECTS,
   ALL_STAT_KEYS,
@@ -455,6 +456,7 @@ function computeAttributes(ctx, catalogs) {
     if (mod.condition == null) return true;
     if (mod.condition === "fury") return furyAssumed;
     if (mod.condition === "berserk") return berserkActive;
+    if (mod.condition === "toggle") return (ctx.traitBuffStacks?.[mod.conditionToggle] || 0) > 0;
     if (mod.condition === "boon") {
       const val = activeBoons[mod.conditionBoon];
       if (typeof val === "number") return val >= Math.max(1, mod.conditionMinStacks || 1);
@@ -585,6 +587,14 @@ function computeAttributes(ctx, catalogs) {
     if (mod.type === "critChance" && conditionMet(mod)) {
       critBonus += mod.value;
     }
+  }
+  // Relic conditional crit (e.g. Relic of Mistburn) — only while that relic is
+  // equipped and its Conditional Buffs toggle is on.
+  const equippedRelic = ctx.equipment?.relic || "";
+  for (const def of CONDITIONAL_BUFF_TOGGLE_DEFS) {
+    if (!def.relicName || !def.critChance || def.relicName !== equippedRelic) continue;
+    if ((ctx.traitBuffStacks?.[def.key] || 0) <= 0) continue;
+    critBonus += gameMode === "wvw" ? def.critChance.wvw : def.critChance.pve;
   }
   // Fury's own crit bonus
   if (furyAssumed) {

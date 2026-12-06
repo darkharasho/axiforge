@@ -659,3 +659,60 @@ describe("computeAttributes — stacking trait buffs (Attacker's Insight)", () =
     expect(r.traitBuffs.Power).toBe(0);
   });
 });
+
+describe("computeAttributes — conditional crit toggles (#359)", () => {
+  const SKIRMISHING = 30;
+  const huntersTactics = {
+    id: 1068,
+    slot: "Minor",
+    description: "Deal increased damage and have increased critical-hit chance when flanking or attacking a defiant foe.",
+    facts: [
+      { type: "Percent", text: "Damage Increase", percent: 10 },
+      { type: "Percent", text: "Critical Chance Increase", percent: 10 },
+    ],
+  };
+  const catalogs = () => makeCatalogs({
+    traitById: new Map([[1068, huntersTactics]]),
+    specializationById: new Map([[SKIRMISHING, { id: SKIRMISHING, minorTraits: [1068] }]]),
+  });
+  const specs = [{ id: SKIRMISHING, specializationId: SKIRMISHING, majorChoices: {} }];
+  const baseCrit = (r) => (r.total.Precision - 895) / 21;
+
+  test("Hunter's Tactics adds no crit by default", () => {
+    const r = computeAttributes(makeCtx({ profession: "Ranger", specializations: specs }), catalogs());
+    expect(r.derived.critChance).toBeCloseTo(baseCrit(r), 5);
+  });
+
+  test("Hunter's Tactics adds +10% crit when toggled on", () => {
+    const r = computeAttributes(
+      makeCtx({ profession: "Ranger", specializations: specs, traitBuffStacks: { huntersTactics: 1 } }),
+      catalogs()
+    );
+    expect(r.derived.critChance).toBeCloseTo(baseCrit(r) + 10, 5);
+  });
+
+  const withRelic = (extra = {}) => makeCtx({
+    ...extra,
+    equipment: { ...makeCtx().equipment, relic: "Relic of Mistburn" },
+  });
+
+  test("Relic of Mistburn adds nothing by default", () => {
+    const r = computeAttributes(withRelic(), makeCatalogs());
+    expect(r.derived.critChance).toBeCloseTo(baseCrit(r), 5);
+  });
+
+  test("Relic of Mistburn adds 10% crit in PvE when toggled on", () => {
+    const r = computeAttributes(withRelic({ traitBuffStacks: { relicMistburn: 1 } }), makeCatalogs());
+    expect(r.derived.critChance).toBeCloseTo(baseCrit(r) + 10, 5);
+  });
+
+  test("Relic of Mistburn adds 5% crit in WvW when toggled on", () => {
+    const r = computeAttributes(withRelic({ gameMode: "wvw", traitBuffStacks: { relicMistburn: 1 } }), makeCatalogs());
+    expect(r.derived.critChance).toBeCloseTo(baseCrit(r) + 5, 5);
+  });
+
+  test("Mistburn toggle is ignored when the relic is not equipped", () => {
+    const r = computeAttributes(makeCtx({ traitBuffStacks: { relicMistburn: 1 } }), makeCatalogs());
+    expect(r.derived.critChance).toBeCloseTo(baseCrit(r), 5);
+  });
+});
