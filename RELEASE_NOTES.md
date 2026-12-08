@@ -1,3 +1,9 @@
+## Version v1.7.8 — December 8, 2026
+
+### Bug Fixes
+
+- **Revenant skills on imported builds.** Revenant builds imported from a chat code showed the Conduit legend's skills (Shielding Hands, Twin Moon Sweep and the rest) on their cards, whichever legends the build actually used. Chat codes now import the skills of the build's first legend, on land and underwater. Revenant builds imported before this fix still have the wrong skills saved. To correct one, open it in the editor and save it.
+
 ## Version v1.7.7 — December 6, 2026
 
 ### Bug Fixes
