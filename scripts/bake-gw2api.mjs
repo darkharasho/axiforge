@@ -4,7 +4,7 @@
 // shared egress IPs get 429'd there, and per-user browser calls are fragile.
 //
 // Output (git-ignored, served as static assets, refreshed each redeploy):
-//   src/web/public/catalogs/gw2api/{professions,specializations,skills,traits,pets}.json
+//   src/web/public/catalogs/gw2api/{professions,specializations,skills,traits,pets,legends}.json
 //
 // Heavy display-only fields (description/facts/traited_facts/tooltip) are stripped
 // — the decoder only needs ids, names, flags, palette maps, and structure.
@@ -47,6 +47,9 @@ async function main() {
   write("professions", await getJson(`${BASE}/professions?ids=all&v=latest`));
   write("specializations", await getJson(`${BASE}/specializations?ids=all&v=latest`));
   write("pets", await getJson(`${BASE}/pets?ids=all&v=latest`));
+  // Revenant chat codes carry fixed palettes, so the decoder reads the active
+  // legend's skills from /v2/legends (issue #363).
+  write("legends", await getJson(`${BASE}/legends?ids=all&v=latest`));
   write("skills", (await getJson(`${BASE}/skills?ids=all&v=latest`)).map(stripSkill));
   write("traits", (await getJson(`${BASE}/traits?ids=all&v=latest`)).map(stripTrait));
 }

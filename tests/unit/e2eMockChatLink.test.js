@@ -41,7 +41,7 @@ const RANGER = {
   selectedPets: { terrestrial1: 3, terrestrial2: 4, aquatic1: 0, aquatic2: 0 },
 };
 
-function roundTrip(build) {
+function roundTrip(build, { decodeLink } = {}) {
   const script = `
     const { handleRequest } = require(${JSON.stringify(routesPath)});
     const unrouted = [];
@@ -57,7 +57,7 @@ function roundTrip(build) {
     (async () => {
       const out = { unrouted };
       try {
-        out.link = await generateChatLink(${JSON.stringify(build)});
+        out.link = ${JSON.stringify(decodeLink || null)} || await generateChatLink(${JSON.stringify(build)});
         out.preview = await previewChatLink(out.link);
         out.decoded = await decodeChatLinkToBuild(out.link, "Round trip", null, "pve");
       } catch (err) {
@@ -93,5 +93,51 @@ describe("e2e mock GW2 API serves gw2buildlink", () => {
     expect(out.decoded.equipment.weapons).toEqual(build.equipment.weapons);
     expect(out.decoded.weaponSkills.length).toBeGreaterThan(0);
     if (build.selectedPets) expect(out.decoded.selectedPets).toEqual(build.selectedPets);
+  });
+
+  // Issue #363: Revenant chat codes carry fixed legend palettes, not skill ids.
+  // gw2buildlink maps those palettes through skills_by_palette, which points them
+  // at Conduit's legend (Legend8: Shielding Hands, Twin Moon Sweep…), so every
+  // imported Revenant showed Conduit skills. The decoded skills must be the
+  // ACTIVE legend's (the first slotted one), from /v2/legends.
+  const legendById = Object.fromEntries(
+    require("../e2e/fixtures/legends.json").map((l) => [l.id, l])
+  );
+  const legendSkillIds = (id) => {
+    const l = legendById[id];
+    return [l.heal, ...l.utilities, l.elite];
+  };
+
+  it("decodes a Revenant chat code to the active legend's skills, not Conduit's", () => {
+    // Reporter's Boon Renegade: Jalis (Legend3) active, Kalla (Legend5) second.
+    const out = roundTrip(null, {
+      decodeLink: "[&DQkDJg8aPy3cEQAA1BEAAAYSAAArEgAAyhEAAAMFAADUEQYSKxIAAAAAAAADawAJAQkB]",
+    });
+
+    expect(out.error).toBeUndefined();
+    expect(out.unrouted).toEqual([]);
+    expect(out.decoded.selectedLegends).toEqual(["Legend3", "Legend5"]);
+    expect(skillIds(out.decoded.skills)).toEqual(legendSkillIds("Legend3"));
+    expect(out.decoded.skills.heal.name).toBeTruthy();
+  });
+
+  it("round-trips a Vindicator build with the Alliance legend's skills", () => {
+    const build = {
+      profession: "Revenant",
+      specializations: [
+        { id: 12, majorChoices: { 1: 0, 2: 0, 3: 0 } }, // Salvation
+        { id: 3, majorChoices: { 1: 0, 2: 0, 3: 0 } }, // Invocation
+        { id: 69, majorChoices: { 1: 0, 2: 0, 3: 0 } }, // Vindicator
+      ],
+      selectedLegends: ["Legend7", "Legend6"],
+      selectedUnderwaterLegends: ["Legend6", "Legend3"],
+      equipment: { weapons: { mainhand1: "Scepter", offhand1: "Shield", mainhand2: "Axe" } },
+    };
+    const out = roundTrip(build);
+
+    expect(out.error).toBeUndefined();
+    expect(out.unrouted).toEqual([]);
+    expect(skillIds(out.decoded.skills)).toEqual(legendSkillIds("Legend7"));
+    expect(skillIds(out.decoded.underwaterSkills)).toEqual(legendSkillIds("Legend6"));
   });
 });
