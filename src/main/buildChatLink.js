@@ -220,6 +220,22 @@ async function fetchNameIcons(kind, ids) {
   return map;
 }
 
+// Revenant legends by id ("Legend3" → { heal, utilities, elite, … }) from
+// /v2/legends. Empty map on failure; callers leave the skill slots empty.
+async function fetchLegends(ids) {
+  const map = new Map();
+  const unique = [...new Set(ids.filter((id) => typeof id === "string" && id))];
+  if (unique.length === 0) return map;
+  try {
+    const res = await globalThis.fetch(`${GW2_API_BASE}/legends?ids=${unique.join(",")}&v=latest`);
+    if (!res.ok) return map;
+    for (const legend of await res.json()) map.set(legend.id, legend);
+  } catch {
+    /* network/parse failure → empty slots */
+  }
+  return map;
+}
+
 // The 5 weapon skills (slots 1-5) for an equipped weapon set, with name + icon.
 // weaponTypes is the set's [mainhand, offhand] (offhand may be undefined / a 2H).
 async function resolveWeaponSkills(professionId, weaponTypes) {
@@ -648,8 +664,30 @@ async function decodeChatLinkToBuild(link, name, folderId, gameMode) {
     };
   }
 
-  const skills = mapSkillSet(decoded.skills?.terrestrial);
-  const underwaterSkills = mapSkillSet(decoded.skills?.aquatic);
+  let skills = mapSkillSet(decoded.skills?.terrestrial);
+  let underwaterSkills = mapSkillSet(decoded.skills?.aquatic);
+
+  // Revenant chat codes carry the FIXED legend palettes (see REVENANT_* above),
+  // never the legend's real skills. gw2buildlink resolves those palettes through
+  // the profession's skills_by_palette, where they point at one arbitrary legend
+  // (Conduit's, Legend8) — so every decoded Revenant showed Conduit skills
+  // (issue #363). The real skills are the ACTIVE (first) legend's, from
+  // /v2/legends. Unresolvable legend → empty slots, never another legend's.
+  if (decoded.revenantLegends) {
+    const legendInfo = await fetchLegends([selectedLegends[0], selectedUnderwaterLegends[0]]);
+    const legendSkillSet = (legendId) => {
+      const legend = legendId ? legendInfo.get(legendId) : null;
+      const sk = (id) => (id ? { id } : null);
+      if (!legend) return { heal: null, utility: [null, null, null], elite: null };
+      return {
+        heal: sk(legend.heal),
+        utility: [0, 1, 2].map((i) => sk(legend.utilities?.[i])),
+        elite: sk(legend.elite),
+      };
+    };
+    skills = legendSkillSet(selectedLegends[0]);
+    underwaterSkills = legendSkillSet(selectedUnderwaterLegends[0]);
+  }
 
   // Enrich with name+icon so the build card can render selected traits and skills
   // with their official GW2 icons (resolved here in AxiForge, not the client).
@@ -668,7 +706,8 @@ async function decodeChatLinkToBuild(link, name, folderId, gameMode) {
       .map((id) => traitInfo.get(id) || { id, name: null, icon: null });
   }
   const addSkillIcons = (set) => {
-    const enrich = (s) => (s ? { ...s, icon: skillInfo.get(s.id)?.icon || null } : s);
+    const enrich = (s) =>
+      s ? { ...s, name: s.name ?? skillInfo.get(s.id)?.name ?? null, icon: skillInfo.get(s.id)?.icon || null } : s;
     return { heal: enrich(set.heal), utility: (set.utility ?? []).map(enrich), elite: enrich(set.elite) };
   };
 

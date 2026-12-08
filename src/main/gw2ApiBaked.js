@@ -11,8 +11,9 @@
 //   /v2/skills?ids=<a,b> | ?search=<name>
 //   /v2/traits?ids=<a,b>
 //   /v2/pets?ids=all | /pets/<id>
+//   /v2/legends?ids=<Legend3,Legend5>  (buildChatLink's own Revenant legend lookup)
 
-const ENDPOINT_RE = /\/v2\/(professions|specializations|skills|traits|pets)(?:\/([^/?]+))?/;
+const ENDPOINT_RE = /\/v2\/(professions|specializations|skills|traits|pets|legends)(?:\/([^/?]+))?/;
 
 // Per-isolate index cache: ep -> Map<String(id), item>. Keyed by ep only; the
 // baked data is immutable for a deployment.
