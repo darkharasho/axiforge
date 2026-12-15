@@ -1,3 +1,10 @@
+## Version v1.7.9 — December 15, 2026
+
+### New Features
+
+- **Guild comps in game.** Link a team to your Guild Wars 2 guilds and mark its comps active, and the **AxiForge Guild Comps** plugin for AxiDPS shows them to your guild members in game. Add a GW2 API key in Settings first (it only needs the **account** permission), then pick your guilds from the list on the team. Only comps whose builds your members can see are shown.
+- **Copy outside builds into a comp.** When a comp uses builds from outside the team, you can copy them into the team so everyone can see them. Builds that were deleted are named so you know what's missing.
+
 ## Version v1.7.8 — December 8, 2026
 
 ### Bug Fixes
