@@ -142,7 +142,8 @@ GET /guild-comps      header: X-GW2-Token: <subtoken>
 
 - **GW2 API key**: a field in Settings (next to the Team Sync sign-in), needs the `account`
   permission. Stored locally with Electron `safeStorage`. Used only to list your guilds and
-  to prove membership when linking; sent to the Worker only on a link request. *My call.*
+  to prove membership when linking. On a link request AxiForge sends the Worker a 5-minute
+  `account` subtoken made from it, never the key itself. *My call.*
 - **Team settings → Guilds**: lists the team's linked guilds ("[DH] Dragon's Hoard, linked by
   Morph"), with "Link a guild" (a picker of the guilds your key's account is in) and Remove
   (confirmed). Short line: "Players in these guilds see this team's active comps in AxiDPS."
