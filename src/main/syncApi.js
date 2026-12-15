@@ -16,13 +16,14 @@ const CODE_BY_STATUS = {
 };
 
 class SyncApiError extends Error {
-  constructor(code, message, { status = 0, current = null, retryAfterMs = null } = {}) {
+  constructor(code, message, { status = 0, current = null, retryAfterMs = null, buildIds = null } = {}) {
     super(message);
     this.name = "SyncApiError";
     this.code = code;
     this.status = status;
     this.current = current;
     this.retryAfterMs = retryAfterMs;
+    this.buildIds = buildIds;
   }
 }
 
@@ -60,6 +61,7 @@ class SyncApi {
       status: res.status,
       current: data && data.current ? data.current : null,
       retryAfterMs: retryAfter ? Number(retryAfter) * 1000 : null,
+      buildIds: data && data.error && Array.isArray(data.error.buildIds) ? data.error.buildIds : null,
     });
   }
 
@@ -94,6 +96,23 @@ class SyncApi {
   }
   clearGrant(teamId, folderId, userId) {
     return this.#request("DELETE", `/teams/${encodeURIComponent(teamId)}/grants/${encodeURIComponent(folderId)}/${encodeURIComponent(userId)}`);
+  }
+
+  // Guild links and active comps. Neither is an item: no seq, no /changes.
+  // The GW2 key never comes here, only a short-lived `account` subtoken.
+  listTeamGuilds(teamId) { return this.#request("GET", `/teams/${encodeURIComponent(teamId)}/guilds`); }
+  linkTeamGuild(teamId, guildId, gw2Token) {
+    return this.#request("POST", `/teams/${encodeURIComponent(teamId)}/guilds`, { body: { guildId, gw2Token } });
+  }
+  unlinkTeamGuild(teamId, guildId) {
+    return this.#request("DELETE", `/teams/${encodeURIComponent(teamId)}/guilds/${encodeURIComponent(guildId)}`);
+  }
+  listActiveComps(teamId) { return this.#request("GET", `/teams/${encodeURIComponent(teamId)}/active`); }
+  setCompActive(teamId, compId) {
+    return this.#request("PUT", `/teams/${encodeURIComponent(teamId)}/active/${encodeURIComponent(compId)}`);
+  }
+  clearCompActive(teamId, compId) {
+    return this.#request("DELETE", `/teams/${encodeURIComponent(teamId)}/active/${encodeURIComponent(compId)}`);
   }
 
   // `resyncing` says this request is part of a from-0 re-pull that has already

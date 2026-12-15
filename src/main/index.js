@@ -27,6 +27,7 @@ const { compareVersions } = require("./history/compareVersions");
 const diffBuild = require("./history/diffBuild");
 const diffComp = require("./history/diffComp");
 const { TeamSync } = require("./teamSync");
+const gw2Account = require("./gw2Account");
 const { beginGitHubDeviceAuth, completeGitHubDeviceAuth } = require("./githubAuth");
 const {
   TARGET_REPO,
@@ -2707,6 +2708,39 @@ const readyWork = app.whenReady().then(async () => {
   handle("teams:grants", (_e, teamId) => teamSync.listGrants(teamId));
   handle("teams:set-grant", (_e, teamId, folderId, userId, access) => teamSync.setGrant(teamId, folderId, userId, access));
   handle("teams:access", () => teamSync.accessMap());
+  // GW2 key for guild comps. The key lives in the encrypted auth blob and never
+  // leaves this machine: linking a guild sends the Worker a short-lived subtoken.
+  const gw2Key = async () => {
+    const key = (await getAuthRecord()).gw2ApiKey;
+    if (!key) throw new Error("Add your GW2 API key first.");
+    return key;
+  };
+  handle("gw2:key-status", async () => {
+    const auth = await getAuthRecord();
+    return { set: !!auth.gw2ApiKey, accountName: auth.gw2ApiKey ? auth.gw2AccountName || "" : "" };
+  });
+  handle("gw2:set-key", async (_e, key) => {
+    const clean = String(key || "").trim();
+    if (!clean) return { ok: false, reason: "refused" };
+    const result = await gw2Account.checkKey(clean);
+    if (result.ok) await store.updateAuth((cur) => ({ ...cur, gw2ApiKey: clean, gw2AccountName: result.accountName }));
+    return result;
+  });
+  handle("gw2:clear-key", async () => {
+    await store.updateAuth((cur) => {
+      const { gw2ApiKey, gw2AccountName, ...rest } = cur;
+      return rest;
+    });
+    return { set: false, accountName: "" };
+  });
+  handle("gw2:my-guilds", async () => gw2Account.listMyGuilds(await gw2Key()));
+  handle("teams:guilds", (_e, teamId) => teamSync.api.listTeamGuilds(teamId));
+  handle("teams:link-guild", async (_e, teamId, guildId) =>
+    teamSync.api.linkTeamGuild(teamId, guildId, await gw2Account.subtoken(await gw2Key())));
+  handle("teams:unlink-guild", (_e, teamId, guildId) => teamSync.api.unlinkTeamGuild(teamId, guildId));
+  handle("teams:active", (_e, teamId) => teamSync.api.listActiveComps(teamId));
+  handle("teams:set-active", (_e, teamId, compId, on) =>
+    on ? teamSync.api.setCompActive(teamId, compId) : teamSync.api.clearCompActive(teamId, compId));
   // Item id -> author user id, for the smart-folder ownership filters. Only the
   // creator's id, never the session token: this is the same identity the
   // renderer already holds for every team member.

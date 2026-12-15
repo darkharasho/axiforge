@@ -41,6 +41,7 @@ const mockApiMethods = [
   "loginGithub", "logout", "createTeam", "joinTeam", "listTeams", "listMembers",
   "removeMember", "rotateInvite", "renameTeam", "setTeamPublishOwner", "deleteTeam", "changes",
   "putItem", "deleteItem", "bulk",
+  "listTeamGuilds", "linkTeamGuild", "unlinkTeamGuild", "listActiveComps", "setCompActive", "clearCompActive",
 ];
 
 jest.mock("electron", () => ({
@@ -90,6 +91,11 @@ jest.mock("../../src/main/syncApi", () => {
   return { ...actual, SyncApi };
 });
 
+jest.mock("../../src/main/gw2Account", () => ({
+  checkKey: jest.fn(async () => ({ ok: true, accountName: "Morph.1234" })),
+  listMyGuilds: jest.fn(async () => [{ id: "AAA", name: "Alpha", tag: "AL" }]),
+  subtoken: jest.fn(async () => "SUB"),
+}));
 jest.mock("../../src/main/gw2Data", () => ({
   getProfessionList: jest.fn(async () => []),
   getProfessionCatalog: jest.fn(async () => ({})),
@@ -300,6 +306,8 @@ const TEAM_CHANNELS = [
   "teams:share-folder", "teams:stop-sharing",
   "teams:pull", "teams:pull-all", "teams:resolve-conflict", "teams:outbox",
   "teams:legacy-status", "teams:migrate-org-library",
+  "gw2:key-status", "gw2:set-key", "gw2:clear-key", "gw2:my-guilds",
+  "teams:guilds", "teams:link-guild", "teams:unlink-guild", "teams:active", "teams:set-active",
 ];
 
 describe("the teams IPC surface", () => {
@@ -916,5 +924,58 @@ describe("publish on save", () => {
     await invoke("builds:save", { id: "p1", title: "Edited", profession: "Warrior" });
     await invoke("discord:share-build", "p1", []);
     expect(github().publishSiteBundle).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ─── GW2 key, guild links and active comps ──────────────────────────────────
+
+describe("GW2 key and guild comps IPC", () => {
+  const gw2 = () => require("../../src/main/gw2Account");
+
+  test("a good key is stored and reported without exposing the key", async () => {
+    await loadMain();
+    expect(await invoke("gw2:key-status")).toEqual({ set: false, accountName: "" });
+    expect(await invoke("gw2:set-key", " KEY ")).toEqual({ ok: true, accountName: "Morph.1234" });
+    expect(gw2().checkKey).toHaveBeenLastCalledWith("KEY");
+    const status = await invoke("gw2:key-status");
+    expect(status).toEqual({ set: true, accountName: "Morph.1234" });
+    expect(JSON.stringify(status)).not.toContain("KEY");
+    expect(await invoke("gw2:clear-key")).toEqual({ set: false, accountName: "" });
+    expect((await invoke("gw2:key-status")).set).toBe(false);
+  });
+
+  test("a refused key is not stored", async () => {
+    await loadMain();
+    gw2().checkKey.mockResolvedValueOnce({ ok: false, reason: "refused" });
+    expect(await invoke("gw2:set-key", "BAD")).toEqual({ ok: false, reason: "refused" });
+    expect((await invoke("gw2:key-status")).set).toBe(false);
+  });
+
+  test("linking sends a subtoken, never the key; no key means a plain error", async () => {
+    await loadMain();
+    await expect(invoke("teams:link-guild", TEAM_ID, "AAA")).rejects.toThrow(/GW2 API key/);
+    await invoke("gw2:set-key", "KEY");
+    mockApi.linkTeamGuild.mockResolvedValue({ guildId: "AAA" });
+    await invoke("teams:link-guild", TEAM_ID, "AAA");
+    expect(gw2().subtoken).toHaveBeenLastCalledWith("KEY");
+    expect(mockApi.linkTeamGuild).toHaveBeenCalledWith(TEAM_ID, "AAA", "SUB");
+    expect(await invoke("gw2:my-guilds")).toEqual([{ id: "AAA", name: "Alpha", tag: "AL" }]);
+  });
+
+  test("guild and active-comp channels reach the API; set-active branches on `on`", async () => {
+    await loadMain();
+    mockApi.listTeamGuilds.mockResolvedValue([{ guildId: "AAA" }]);
+    mockApi.listActiveComps.mockResolvedValue({ compIds: ["c1"] });
+    mockApi.setCompActive.mockResolvedValue(null);
+    mockApi.clearCompActive.mockResolvedValue(null);
+    mockApi.unlinkTeamGuild.mockResolvedValue(null);
+    expect(await invoke("teams:guilds", TEAM_ID)).toEqual([{ guildId: "AAA" }]);
+    expect(await invoke("teams:active", TEAM_ID)).toEqual({ compIds: ["c1"] });
+    await invoke("teams:set-active", TEAM_ID, "c1", true);
+    expect(mockApi.setCompActive).toHaveBeenCalledWith(TEAM_ID, "c1");
+    await invoke("teams:set-active", TEAM_ID, "c1", false);
+    expect(mockApi.clearCompActive).toHaveBeenCalledWith(TEAM_ID, "c1");
+    await invoke("teams:unlink-guild", TEAM_ID, "AAA");
+    expect(mockApi.unlinkTeamGuild).toHaveBeenCalledWith(TEAM_ID, "AAA");
   });
 });
