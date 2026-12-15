@@ -2768,8 +2768,15 @@ const readyWork = app.whenReady().then(async () => {
     teamSync.api.linkTeamGuild(teamId, guildId, await gw2Account.subtoken(await gw2Key())));
   handle("teams:unlink-guild", (_e, teamId, guildId) => teamSync.api.unlinkTeamGuild(teamId, guildId));
   handle("teams:active", (_e, teamId) => teamSync.api.listActiveComps(teamId));
-  handle("teams:set-active", (_e, teamId, compId, on) =>
-    on ? teamSync.api.setCompActive(teamId, compId) : teamSync.api.clearCompActive(teamId, compId));
+  // Turning a comp on: push queued changes first. The server checks the comp's
+  // builds against what it has, so builds just copied into the team (or a comp
+  // saved a moment ago) would still read as outside it until the debounced
+  // flush fires.
+  handle("teams:set-active", async (_e, teamId, compId, on) => {
+    if (!on) return teamSync.api.clearCompActive(teamId, compId);
+    await teamSync.flushTeam(teamId).catch(() => {});
+    return teamSync.api.setCompActive(teamId, compId);
+  });
   // Item id -> author user id, for the smart-folder ownership filters. Only the
   // creator's id, never the session token: this is the same identity the
   // renderer already holds for every team member.

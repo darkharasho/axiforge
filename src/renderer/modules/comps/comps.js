@@ -2,13 +2,24 @@ import { state } from "../state.js";
 import { withoutPublishReceipt } from "../publish-status.js";
 import { showConfirmModal } from "../confirm-modal.js";
 import { showPrompt } from "../prompt-modal.js";
-import { initCompList, renderCompList, clearCompSelection } from "./comp-list.js";
-import { initCompDetail, renderCompDetail } from "./comp-detail.js";
+import { initCompList, renderCompList, clearCompSelection, syncActiveBadges } from "./comp-list.js";
+import { initCompDetail, renderCompDetail, syncActiveToggle } from "./comp-detail.js";
+import { onActiveChange } from "./active-comps.js";
 
 let _app = {};
 
+let _activeUnsub = null;
+
 export function initComps(appCallbacks) {
   _app = appCallbacks;
+
+  // Active state arrives on its own (team load, page open, a toggle): patch
+  // the badges and the switch in place rather than redrawing the page.
+  _activeUnsub?.();
+  _activeUnsub = onActiveChange(() => {
+    if (state.compPage === "detail") syncActiveToggle();
+    else syncActiveBadges();
+  });
 
   initCompList({
     onOpenComp: (comp) => {

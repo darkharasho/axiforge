@@ -14,6 +14,8 @@ import { showToast } from "../library/toast.js";
 import { showChoiceModal } from "../choice-modal.js";
 import { askAboutDuplicates } from "../library/import-dedupe.js";
 import { professionSeriesStyle } from "../../../shared/professions.js";
+import { teamRootFor } from "../teams.js";
+import { isActive } from "./active-comps.js";
 import { withoutPublishReceipt, compPublishStatus, buildLookup, compMatchesStatusFilter, compPublishChipHtml } from "../publish-status.js";
 
 // ─── Shared folder helpers ───────────────────────────────────────────────────
@@ -27,6 +29,30 @@ function _isCompShared(comp) {
     current = (state.folders || []).find((f) => f.id === current.parentId);
   }
   return false;
+}
+
+// ─── Active badge ────────────────────────────────────────────────────────────
+
+function _activeBadge(comp, small = false) {
+  const teamId = teamRootFor(comp.folderId)?.teamId;
+  return isActive(teamId, comp.id)
+    ? `<span class="axi-chip axi-chip--accent comp-badge comp-badge--active${small ? " comp-badge--sm" : ""}">Active</span>`
+    : "";
+}
+
+/**
+ * Bring the Active badges on the drawn list up to date without redrawing it,
+ * so a refresh landing while someone types in the search box leaves them be.
+ */
+export function syncActiveBadges() {
+  const container = document.getElementById("comps-container");
+  if (!container) return;
+  for (const row of container.querySelectorAll(".comp-list-row[data-comp-id]")) {
+    const comp = (state.comps || []).find((c) => c.id === row.dataset.compId);
+    const html = comp ? _activeBadge(comp, row.classList.contains("comp-list-row--compact")) : "";
+    const slot = row.querySelector("[data-active-badge]");
+    if (slot && slot.innerHTML !== html) slot.innerHTML = html;
+  }
 }
 
 // ─── Module-level state (not persisted) ──────────────────────────────────────
@@ -299,6 +325,7 @@ function renderExpandedRow(comp) {
         ${gmBadge}
         ${pubBadge}
         ${sharedBadge}
+        <span class="comp-list-row__active" data-active-badge>${_activeBadge(comp)}</span>
         <span class="comp-list-row__spacer"></span>
         <span class="comp-list-row__time">${timeStr}</span>
       </div>
@@ -344,6 +371,7 @@ function renderCompactRow(comp) {
       ${gmBadge}
       ${pubBadge}
       ${sharedBadge}
+      <span class="comp-list-row__active" data-active-badge>${_activeBadge(comp, true)}</span>
       <span class="comp-list-row__summary comp-list-row__summary--compact">${partySummary}</span>
       ${boonHtml}
       <span class="comp-list-row__spacer"></span>

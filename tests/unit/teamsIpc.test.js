@@ -971,10 +971,17 @@ describe("GW2 key and guild comps IPC", () => {
     mockApi.unlinkTeamGuild.mockResolvedValue(null);
     expect(await invoke("teams:guilds", TEAM_ID)).toEqual([{ guildId: "AAA" }]);
     expect(await invoke("teams:active", TEAM_ID)).toEqual({ compIds: ["c1"] });
+    const { TeamSync } = loaded;
+    const flush = jest.spyOn(TeamSync.prototype, "flushTeam");
     await invoke("teams:set-active", TEAM_ID, "c1", true);
     expect(mockApi.setCompActive).toHaveBeenCalledWith(TEAM_ID, "c1");
+    // Queued changes go out first, so just-copied builds count as in the team.
+    expect(flush).toHaveBeenCalledWith(TEAM_ID);
+    expect(flush.mock.invocationCallOrder[0]).toBeLessThan(mockApi.setCompActive.mock.invocationCallOrder[0]);
+    flush.mockClear();
     await invoke("teams:set-active", TEAM_ID, "c1", false);
     expect(mockApi.clearCompActive).toHaveBeenCalledWith(TEAM_ID, "c1");
+    expect(flush).not.toHaveBeenCalled();
     await invoke("teams:unlink-guild", TEAM_ID, "AAA");
     expect(mockApi.unlinkTeamGuild).toHaveBeenCalledWith(TEAM_ID, "AAA");
   });
