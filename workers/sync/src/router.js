@@ -6,6 +6,7 @@ const { json, errorResponse } = require("./db");
 const auth = require("./auth");
 const teams = require("./teams");
 const items = require("./items");
+const guilds = require("./guilds");
 
 const PREFIX = "/api/sync";
 
@@ -25,6 +26,9 @@ const ROUTES = [
   ["GET",    /^\/teams\/(?<teamId>[^/]+)\/grants$/,              teams.listGrants,       true],
   ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/grants\/(?<folderId>[^/]+)\/(?<userId>[^/]+)$/, teams.setGrant,   true],
   ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/grants\/(?<folderId>[^/]+)\/(?<userId>[^/]+)$/, teams.clearGrant, true],
+  ["GET",    /^\/teams\/(?<teamId>[^/]+)\/guilds$/,              guilds.listGuilds,      true],
+  ["POST",   /^\/teams\/(?<teamId>[^/]+)\/guilds$/,              guilds.linkGuild,       true],
+  ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/guilds\/(?<guildId>[^/]+)$/, guilds.unlinkGuild, true],
   ["GET",    /^\/teams\/(?<teamId>[^/]+)\/changes$/,             items.getChanges,       true],
   ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/items\/(?<itemId>[^/:]+)$/, items.putItem,      true],
   ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/items\/(?<itemId>[^/:]+)$/, items.deleteItem,   true],
