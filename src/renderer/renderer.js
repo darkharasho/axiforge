@@ -60,7 +60,8 @@ import { initWhatsNewModal, maybeAutoOpenWhatsNew } from "./modules/whats-new-mo
 import { initDetailModal, openDetailModal } from "./modules/detail-modal.js";
 import { initConfirmModal, showConfirmModal, whenConfirmModalIdle } from "./modules/confirm-modal.js";
 import { initChoiceModal, showChoiceModal } from "./modules/choice-modal.js";
-import { loadTeamState, seedSyncStatusFromOutbox, teamRootFor } from "./modules/teams.js";
+import { loadTeamState, seedSyncStatusFromOutbox, teamRootFor, myTeamIds } from "./modules/teams.js";
+import { refreshActive } from "./modules/comps/active-comps.js";
 import { applyBadge } from "./modules/sync-status.js";
 import { describeIncomingChange } from "./modules/sync-summary.js";
 import { pickWebhooks } from "./modules/webhook-picker.js";
@@ -1292,6 +1293,8 @@ function navigateToPage(page) {
   // Render comps when navigating to comps page
   if (page === "comps") {
     renderComps();
+    // Another member may have marked comps active since the last team load.
+    if (state.teamSession) refreshActive(myTeamIds()).catch(() => {});
   }
   // Redraw spec connectors when editor page becomes visible (they need layout dimensions)
   if (page === "editor") {

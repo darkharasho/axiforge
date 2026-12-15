@@ -6,6 +6,9 @@ const { json, errorResponse } = require("./db");
 const auth = require("./auth");
 const teams = require("./teams");
 const items = require("./items");
+const guilds = require("./guilds");
+const activeComps = require("./activeComps");
+const guildComps = require("./guildComps");
 
 const PREFIX = "/api/sync";
 
@@ -25,6 +28,13 @@ const ROUTES = [
   ["GET",    /^\/teams\/(?<teamId>[^/]+)\/grants$/,              teams.listGrants,       true],
   ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/grants\/(?<folderId>[^/]+)\/(?<userId>[^/]+)$/, teams.setGrant,   true],
   ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/grants\/(?<folderId>[^/]+)\/(?<userId>[^/]+)$/, teams.clearGrant, true],
+  ["GET",    /^\/teams\/(?<teamId>[^/]+)\/guilds$/,              guilds.listGuilds,      true],
+  ["POST",   /^\/teams\/(?<teamId>[^/]+)\/guilds$/,              guilds.linkGuild,       true],
+  ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/guilds\/(?<guildId>[^/]+)$/, guilds.unlinkGuild, true],
+  ["GET",    /^\/teams\/(?<teamId>[^/]+)\/active$/,              activeComps.listActive, true],
+  ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/active\/(?<compId>[^/]+)$/, activeComps.setActive,  true],
+  ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/active\/(?<compId>[^/]+)$/, activeComps.clearActive, true],
+  ["GET",    /^\/guild-comps$/,                                  guildComps.getGuildComps, false],
   ["GET",    /^\/teams\/(?<teamId>[^/]+)\/changes$/,             items.getChanges,       true],
   ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/items\/(?<itemId>[^/:]+)$/, items.putItem,      true],
   ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/items\/(?<itemId>[^/:]+)$/, items.deleteItem,   true],
@@ -39,6 +49,8 @@ async function handleSync(request, env, deps = {}) {
   if (!url.pathname.startsWith(PREFIX + "/")) return null;
   const path = url.pathname.slice(PREFIX.length);
   const method = request.method.toUpperCase();
+
+  if (path === "/guild-comps" && method === "OPTIONS") return guildComps.preflight();
 
   try {
     let pathMatched = false;

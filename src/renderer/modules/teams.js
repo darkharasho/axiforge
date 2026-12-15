@@ -4,6 +4,7 @@
 
 import { state } from "./state.js";
 import { loadAccessMap } from "./library/access.js";
+import { refreshActive } from "./comps/active-comps.js";
 
 /** Nearest ancestor (or self) that is a team root folder. */
 export function teamRootFor(folderId, folders = state.folders) {
@@ -31,6 +32,11 @@ export function teamLabel(folder) {
   return `Team: ${folder.name} · ${folder.role || "member"}`;
 }
 
+/** Ids of the teams the user is in, from state.teams. */
+export function myTeamIds() {
+  return (state.teams || []).map((t) => t?.team?.id).filter(Boolean);
+}
+
 /** Refresh session, teams, outbox and folders from main. Safe when sync is off. */
 export async function loadTeamState() {
   // Membership may have changed; the Owner column refetches names on its next draw.
@@ -41,9 +47,14 @@ export async function loadTeamState() {
     state.outbox = {};
     state.folderAccess = {};
     state.syncAuthors = {};
+    refreshActive([]).catch(() => {});
     return;
   }
   state.teams = await window.desktopApi.listTeams().catch(() => []);
+  // Active comps aren't items, so a pull never brings them: re-read them with
+  // the team list. Not awaited — the badges update when it lands, through
+  // onActiveChange, rather than holding up every caller of this function.
+  refreshActive(myTeamIds()).catch(() => {});
   state.outbox = await window.desktopApi.listOutbox().catch(() => ({}));
   // listTeams reconciles membership, so roots may have been created or detached.
   state.folders = await window.desktopApi.listFolders();

@@ -27,6 +27,7 @@ const { compareVersions } = require("./history/compareVersions");
 const diffBuild = require("./history/diffBuild");
 const diffComp = require("./history/diffComp");
 const { TeamSync } = require("./teamSync");
+const gw2Account = require("./gw2Account");
 const { beginGitHubDeviceAuth, completeGitHubDeviceAuth } = require("./githubAuth");
 const {
   TARGET_REPO,
@@ -72,6 +73,8 @@ const { PublishQueue } = require("./publishQueue");
 const { autoPublishDecision, bulkPublishCandidates } = require("./autoPublish");
 const { createPublishBatch, publishedPageUrl, displayTitle, pageThemes, PAGES_TIMEOUT_MS } = require("./publishBatch");
 const { createPagesLive } = require("./pagesLive");
+const { randomUUID } = require("node:crypto");
+const { outsideBuildIds, copyOutsideBuildsIntoTeam, activeConflictMessage } = require("./compTeamBuilds");
 const { assertCanMoveOutOfTeam, assertFolderTreeFits, withoutReceiptHashes } = require("./teamGuards");
 
 
@@ -1063,7 +1066,7 @@ const readyWork = app.whenReady().then(async () => {
   }
 
   handle("builds:list", async () => (await store.listBuilds()).map(annotateBuild));
-  handle("builds:save", async (_e, rawBuild) => {
+  async function saveBuildRecord(rawBuild) {
     // Main owns the publish receipt: a renderer object can be stale.
     const build = withoutReceiptHashes(rawBuild);
     const existing = build.id ? (await store.listBuilds()).find((b) => b.id === build.id) : null;
@@ -1101,7 +1104,8 @@ const readyWork = app.whenReady().then(async () => {
     }
     await autoPublishAfterSave("build", saved);
     return annotateBuild(saved);
-  });
+  }
+  handle("builds:save", (_e, rawBuild) => saveBuildRecord(rawBuild));
   handle("builds:delete", async (_e, id) => {
     const builds = await store.listBuilds();
     const build = builds.find((b) => b.id === id);
@@ -1425,7 +1429,7 @@ const readyWork = app.whenReady().then(async () => {
   handle("comps:list", async () => (await compStore.listComps()).map(annotateComp));
   // Comp summaries name the builds that moved ("removed Heal Druid") rather than
   // counting them, which needs a title lookup the comp itself does not carry.
-  handle("comps:save", async (_e, rawComp) => {
+  async function saveCompRecord(rawComp) {
     // Main owns the publish receipt: a renderer object can be stale.
     const comp = withoutReceiptHashes(rawComp);
     const existing = comp.id ? (await compStore.listComps()).find((c) => c.id === comp.id) : null;
@@ -1457,6 +1461,32 @@ const readyWork = app.whenReady().then(async () => {
     }
     await autoPublishAfterSave("comp", saved);
     return annotateComp(saved);
+  }
+  handle("comps:save", (_e, rawComp) => saveCompRecord(rawComp));
+  async function compOutsideBuildList(compId) {
+    const comp = (await compStore.listComps()).find((c) => c.id === compId);
+    if (!comp) return { comp: null, builds: [], ids: [] };
+    const builds = await store.listBuilds();
+    const folders = await folderStore.listFolders();
+    const ids = outsideBuildIds(comp, builds, folders, (fid, f) => teamSync.teamRootFor(fid, f));
+    return { comp, builds, ids };
+  }
+  handle("comps:outside-builds", async (_e, compId) => {
+    const { builds, ids } = await compOutsideBuildList(compId);
+    return ids.map((id) => ({ id, title: builds.find((b) => b.id === id)?.title || "" }));
+  });
+  handle("comps:copy-builds-into-team", async (_e, compId) => {
+    const comp = (await compStore.listComps()).find((c) => c.id === compId);
+    if (!comp) return { copied: 0 };
+    return copyOutsideBuildsIntoTeam({
+      comp,
+      builds: await store.listBuilds(),
+      folders: await folderStore.listFolders(),
+      teamRootFor: (fid, f) => teamSync.teamRootFor(fid, f),
+      saveBuild: saveBuildRecord,
+      saveComp: saveCompRecord,
+      newId: randomUUID,
+    });
   });
   handle("comps:delete", async (_e, id) => {
     const comps = await compStore.listComps();
@@ -2707,6 +2737,60 @@ const readyWork = app.whenReady().then(async () => {
   handle("teams:grants", (_e, teamId) => teamSync.listGrants(teamId));
   handle("teams:set-grant", (_e, teamId, folderId, userId, access) => teamSync.setGrant(teamId, folderId, userId, access));
   handle("teams:access", () => teamSync.accessMap());
+  // GW2 key for guild comps. The key lives in the encrypted auth blob and never
+  // leaves this machine: linking a guild sends the Worker its id, name and tag.
+  const gw2Key = async () => {
+    const key = (await getAuthRecord()).gw2ApiKey;
+    if (!key) throw new Error("Add your GW2 API key first.");
+    return key;
+  };
+  handle("gw2:key-status", async () => {
+    const auth = await getAuthRecord();
+    return { set: !!auth.gw2ApiKey, accountName: auth.gw2ApiKey ? auth.gw2AccountName || "" : "" };
+  });
+  handle("gw2:set-key", async (_e, key) => {
+    const clean = String(key || "").trim();
+    if (!clean) return { ok: false, reason: "refused" };
+    const result = await gw2Account.checkKey(clean);
+    if (result.ok) await store.updateAuth((cur) => ({ ...cur, gw2ApiKey: clean, gw2AccountName: result.accountName }));
+    return result;
+  });
+  handle("gw2:clear-key", async () => {
+    await store.updateAuth((cur) => {
+      const { gw2ApiKey, gw2AccountName, ...rest } = cur;
+      return rest;
+    });
+    return { set: false, accountName: "" };
+  });
+  handle("gw2:my-guilds", async () => gw2Account.listMyGuilds(await gw2Key()));
+  handle("teams:guilds", (_e, teamId) => teamSync.api.listTeamGuilds(teamId));
+  // Only a guild your own account is in: looked up here, on your connection.
+  handle("teams:link-guild", async (_e, teamId, guildId) => {
+    const want = String(guildId || "").toUpperCase();
+    const mine = await gw2Account.listMyGuilds(await gw2Key());
+    const g = mine.find((x) => String(x.id).toUpperCase() === want);
+    if (!g) throw new Error("Your GW2 account isn't in that guild.");
+    return teamSync.api.linkTeamGuild(teamId, { guildId: g.id, name: g.name, tag: g.tag || null });
+  });
+  handle("teams:unlink-guild", (_e, teamId, guildId) => teamSync.api.unlinkTeamGuild(teamId, guildId));
+  handle("teams:active", (_e, teamId) => teamSync.api.listActiveComps(teamId));
+  // Turning a comp on: push queued changes first. The server checks the comp's
+  // builds against what it has, so builds just copied into the team (or a comp
+  // saved a moment ago) would still read as outside it until the debounced
+  // flush fires.
+  // A 409 lists the builds the server can't find in the team. Its buildIds
+  // don't survive IPC, so name them here: a deleted build gets no copy prompt
+  // (the library no longer has it), and the comp has to drop it.
+  handle("teams:set-active", async (_e, teamId, compId, on) => {
+    if (!on) return teamSync.api.clearCompActive(teamId, compId);
+    await teamSync.flushTeam(teamId).catch(() => {});
+    try {
+      return await teamSync.api.setCompActive(teamId, compId);
+    } catch (err) {
+      if (err?.code !== "SYNC_CONFLICT" || !Array.isArray(err.buildIds) || !err.buildIds.length) throw err;
+      throw new Error(activeConflictMessage(err.buildIds, await store.listBuilds(), await store.listTrashedBuilds()));
+    }
+  });
   // Item id -> author user id, for the smart-folder ownership filters. Only the
   // creator's id, never the session token: this is the same identity the
   // renderer already holds for every team member.

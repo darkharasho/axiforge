@@ -48,3 +48,13 @@ test("the sync author map is bound to teams:authors", async () => {
   await expect(exposed.syncAuthorMap()).resolves.toEqual({ b1: "u-me" });
   expect(ipcRenderer.invoke).toHaveBeenCalledWith("teams:authors");
 });
+
+// The comp's copy-builds prompt shows these errors in a toast.
+test.each([
+  ["compOutsideBuilds", "comps:outside-builds"],
+  ["copyCompBuildsIntoTeam", "comps:copy-builds-into-team"],
+])("%s goes through the wrapper-stripping invoke", async (method, channel) => {
+  ipcRenderer.invoke.mockRejectedValue(new Error(`Error invoking remote method '${channel}': Error: This comp is not in a team.`));
+  await expect(exposed[method]("c1")).rejects.toThrow(/^This comp is not in a team\.$/);
+  expect(ipcRenderer.invoke).toHaveBeenCalledWith(channel, "c1");
+});

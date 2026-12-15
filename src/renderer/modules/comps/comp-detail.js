@@ -15,6 +15,8 @@ import { computeCompPartyCoverage, buildPartyCoverageHTML, bindPartyCoverageEven
 import { openCompTagPopover, closeCompTagPopover, renderCompTagsRow } from "./comp-tags.js";
 import { renderCompTabs, mountCompNotes } from "./comp-notes.js";
 import { teamRootFor } from "../teams.js";
+import { isActive, toggleActive } from "./active-comps.js";
+import { showToast as showNotice } from "../library/toast.js";
 import { listSmartFolders, matchesSmartFolder, ruleContext } from "../library/smart-folders.js";
 import { compsContainingBuild } from "./comp-membership.js";
 import { compSources, folderPathText } from "../build-sources.js";
@@ -685,9 +687,73 @@ function renderCompToolbar(comp) {
         <label>Tags
           ${renderCompTagsRow(comp)}
         </label>
+        ${renderActiveToggle(comp)}
       </div>
     </section>
   `;
+}
+
+// ─── Active ───────────────────────────────────────────────────────────────────
+// An active team comp is one the team's linked guilds see in AxiDPS. Only team
+// comps can be active; a personal one shows the switch off and says why.
+
+function _compTeamId(comp) {
+  return teamRootFor(comp?.folderId)?.teamId || null;
+}
+
+const PERSONAL_ACTIVE_HINT = "Move this comp to a team to make it active.";
+
+function renderActiveToggle(comp) {
+  // Without team sync there are no teams to be active in, so no switch at all.
+  if (!state.teamSession) return "";
+  const teamId = _compTeamId(comp);
+  const on = isActive(teamId, comp.id);
+  return `
+    <label class="comp-detail__active">Active
+      <button type="button" class="axi-switch" role="switch" aria-checked="${on}"
+              data-action="toggle-active"${teamId ? "" : ` disabled title="${PERSONAL_ACTIVE_HINT}"`}>
+        <span class="axi-switch__knob"></span>
+      </button>
+      ${teamId ? "" : `<span class="comp-detail__active-hint">${PERSONAL_ACTIVE_HINT}</span>`}
+    </label>
+  `;
+}
+
+/** Put the open comp's switch on what the cache says, without a redraw. */
+export function syncActiveToggle() {
+  const btn = document.querySelector("#comps-container [data-action='toggle-active']");
+  const comp = state.activeComp;
+  if (!btn || !comp || btn.dataset.busy) return;
+  btn.setAttribute("aria-checked", String(isActive(_compTeamId(comp), comp.id)));
+}
+
+async function _onToggleActive(btn) {
+  const comp = state.activeComp;
+  const teamId = _compTeamId(comp);
+  if (!comp || !teamId || btn.dataset.busy) return;
+  const buildIdsBefore = JSON.stringify(comp.buildIds || []);
+  btn.dataset.busy = "1";
+  btn.disabled = true;
+  try {
+    await toggleActive(comp, teamId);
+  } catch (err) {
+    showNotice(err?.message || String(err), "error");
+  } finally {
+    delete btn.dataset.busy;
+    btn.disabled = false;
+  }
+  // Copying outside builds in rewires the comp to the copies, so its pool now
+  // shows different builds: reload and redraw. Otherwise just set the switch.
+  const comps = await window.desktopApi.listComps().catch(() => null);
+  const fresh = comps?.find((c) => c.id === comp.id);
+  if (comps && fresh && JSON.stringify(fresh.buildIds || []) !== buildIdsBefore) {
+    state.comps = comps;
+    state.builds = await window.desktopApi.listBuilds().catch(() => state.builds);
+    if (state.activeComp?.id === comp.id) state.activeComp = fresh;
+    _callbacks.onRerender?.();
+    return;
+  }
+  syncActiveToggle();
 }
 
 function renderPartyLines(comp, totalCap) {
@@ -1435,6 +1501,11 @@ function bindDetailEvents(container, comp) {
       }
     });
   }
+
+  // ── Active ────────────────────────────────────────────────────────────────
+  container.querySelector("[data-action='toggle-active']")?.addEventListener("click", (e) => {
+    _onToggleActive(e.currentTarget);
+  });
 
   // ── Copy link ──────────────────────────────────────────────────────────────
   // renderer.js runs the action (axi:publish-action), with the app-level deps.

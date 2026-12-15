@@ -731,3 +731,72 @@
 /* The team's publish target: one control on its own row, so it reads as the
    answer to "where does this go" rather than as a cell in a table. */
 .tm__select { max-width: 320px; }
+
+/* ─── Guilds ───────────────────────────────────────────────────────────────── */
+
+.tm__guilds { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+
+.tm__guild {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  background: var(--input-bg, var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+
+.tm__guild--new {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+.tm__guild-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tm__guild-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm__guild-tag { color: var(--accent); font-weight: 600; }
+.tm__guild-meta { font-size: 11.5px; color: var(--text-dim); }
+
+.tm__picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, var(--radius-xs));
+  max-height: 260px;
+  overflow: auto;
+}
+
+.tm__picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 0 2px 2px;
+}
+
+.tm__guild--pick { background: transparent; }
+
+.tm__btn--primary {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.tm__btn--primary:hover:not(:disabled) { background: rgba(var(--accent-rgb), 0.18); }
+
+.tm__btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.tm__spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tm-spin 0.7s linear infinite;
+}
+@keyframes tm-spin { to { transform: rotate(360deg); } }
+
+.tm__guild-msg { margin: 8px 0 0; font-size: 12.5px; color: var(--text); }
+.tm__guild-msg--error { color: var(--danger); }

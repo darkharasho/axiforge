@@ -291,7 +291,8 @@
   accent-color: var(--axi-accent-ink);
 }
 
-.comp-list-row--selected .comp-badge--shared {
+.comp-list-row--selected .comp-badge--shared,
+.comp-list-row--selected .comp-badge--active {
   background: transparent;
   border-color: var(--axi-accent-ink);
   color: var(--axi-accent-ink);
@@ -419,6 +420,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* The Active badge's slot: refilled in place (comp-list.js syncActiveBadges),
+   and out of the flex flow so an empty one adds no gap. */
+.comp-list-row__active {
+  display: contents;
 }
 
 .comp-list-row__bottom {
@@ -991,7 +998,24 @@
 }
 
 .comp-detail__toolbar-grid {
-  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.6fr);
+  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.6fr) auto;
+}
+
+/* Active: the switch sits under its caps label like the fields beside it. */
+.comp-detail__active {
+  max-width: 220px;
+}
+.comp-detail__active .axi-switch {
+  justify-self: start;
+}
+.comp-detail__active .axi-switch:disabled {
+  cursor: not-allowed;
+}
+.comp-detail__active-hint {
+  font: var(--axi-t-small);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--axi-text-faint);
 }
 
 /* ── Party Line Row ──────────────────────────────────────────────── */

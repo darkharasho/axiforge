@@ -83,4 +83,46 @@ describe("SyncApi", () => {
     expect(fetchImpl.mock.calls[1][0]).toBe("http://x/api/sync/teams/t/items/b%201?baseVersion=3");
     expect(fetchImpl.mock.calls[1][1].method).toBe("DELETE");
   });
+
+  describe("guild links and active comps", () => {
+    const call = async (fn, status = 200, body) => {
+      const fetchImpl = jest.fn(async () => res(status, body));
+      const out = await fn(makeApi(fetchImpl));
+      return { out, url: fetchImpl.mock.calls[0][0], init: fetchImpl.mock.calls[0][1] };
+    };
+    test("listTeamGuilds", async () => {
+      const r = await call((a) => a.listTeamGuilds("t1"), 200, [{ guildId: "G" }]);
+      expect(r.url).toBe("http://x/api/sync/teams/t1/guilds");
+      expect(r.init.method).toBe("GET");
+      expect(r.out).toEqual([{ guildId: "G" }]);
+    });
+    test("linkTeamGuild posts guildId, name and tag", async () => {
+      const r = await call((a) => a.linkTeamGuild("t1", { guildId: "G", name: "Alpha", tag: "AL" }), 201, { guildId: "G" });
+      expect(r.init.method).toBe("POST");
+      expect(r.url).toBe("http://x/api/sync/teams/t1/guilds");
+      expect(JSON.parse(r.init.body)).toEqual({ guildId: "G", name: "Alpha", tag: "AL" });
+    });
+    test("unlinkTeamGuild", async () => {
+      const r = await call((a) => a.unlinkTeamGuild("t1", "G"), 204);
+      expect(r.init.method).toBe("DELETE");
+      expect(r.url).toBe("http://x/api/sync/teams/t1/guilds/G");
+    });
+    test("listActiveComps", async () => {
+      const r = await call((a) => a.listActiveComps("t1"), 200, { compIds: ["c"] });
+      expect(r.url).toBe("http://x/api/sync/teams/t1/active");
+      expect(r.out).toEqual({ compIds: ["c"] });
+    });
+    test("setCompActive / clearCompActive", async () => {
+      const a = await call((x) => x.setCompActive("t1", "c1"), 204);
+      expect(a.init.method).toBe("PUT");
+      expect(a.url).toBe("http://x/api/sync/teams/t1/active/c1");
+      const b = await call((x) => x.clearCompActive("t1", "c1"), 204);
+      expect(b.init.method).toBe("DELETE");
+      expect(b.url).toBe("http://x/api/sync/teams/t1/active/c1");
+    });
+    test("a 409 keeps the server's buildIds on the error", async () => {
+      const api = makeApi(jest.fn(async () => res(409, { error: { code: "conflict", message: "Two active comps share builds.", buildIds: ["b1"] } })));
+      await expect(api.setCompActive("t1", "c1")).rejects.toMatchObject({ code: "SYNC_CONFLICT", buildIds: ["b1"] });
+    });
+  });
 });

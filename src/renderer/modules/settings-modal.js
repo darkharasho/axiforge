@@ -134,6 +134,19 @@ export function initSettingsModal() {
                 </div>
               </div>
               <div id="sm-teams-list" class="sm-teams-list"></div>
+              <div class="settings-modal__subsection sm-gw2key" id="sm-gw2key">
+                <label class="settings-modal__sublabel" for="sm-gw2key-input">GW2 API key</label>
+                <p class="settings-modal__hint">Lets you link your teams to your guilds. Needs the account permission.</p>
+                <div class="sm-teams-row" id="sm-gw2key-off">
+                  <input class="settings-modal__input" id="sm-gw2key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+                  <button class="settings-modal__btn" id="sm-gw2key-save" type="button">Add key</button>
+                </div>
+                <div class="sm-gw2key__linked" id="sm-gw2key-on" hidden>
+                  <span class="sm-gw2key__account"><span class="sm-gw2key__label">Linked to</span> <strong id="sm-gw2key-account"></strong></span>
+                  <button class="settings-modal__btn settings-modal__btn--small" id="sm-gw2key-remove" type="button">Remove</button>
+                </div>
+                <span class="settings-modal__error" id="sm-gw2key-status" aria-live="polite"></span>
+              </div>
               <button class="settings-modal__btn settings-modal__btn--danger" id="sm-teams-signout" type="button">Sign out of team sync</button>
             </div>
           </section>
@@ -196,6 +209,13 @@ export function initSettingsModal() {
     teamsList:         document.getElementById("sm-teams-list"),
     teamsSignout:      document.getElementById("sm-teams-signout"),
     teamsMigrate:      document.getElementById("sm-teams-migrate"),
+    gw2KeyOff:         document.getElementById("sm-gw2key-off"),
+    gw2KeyOn:          document.getElementById("sm-gw2key-on"),
+    gw2KeyInput:       document.getElementById("sm-gw2key-input"),
+    gw2KeySave:        document.getElementById("sm-gw2key-save"),
+    gw2KeyAccount:     document.getElementById("sm-gw2key-account"),
+    gw2KeyRemove:      document.getElementById("sm-gw2key-remove"),
+    gw2KeyStatus:      document.getElementById("sm-gw2key-status"),
   };
   _el.themedBuilds = _overlay.querySelector("#sm-themed-builds");
 
@@ -221,6 +241,9 @@ export function initSettingsModal() {
   _el.teamJoin.addEventListener("click", _joinTeam);
   _el.teamsSignout.addEventListener("click", _signOutTeams);
   _el.teamsList.addEventListener("click", _onTeamsListClick);
+  _el.gw2KeySave.addEventListener("click", _saveGw2Key);
+  _el.gw2KeyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); _saveGw2Key(); } });
+  _el.gw2KeyRemove.addEventListener("click", _removeGw2Key);
   initTeamModal();
 
   _overlay.querySelector("#sm-nav").addEventListener("click", (e) => {
@@ -890,6 +913,7 @@ async function _loadTeamsState() {
   }
   _el.teamsUser.textContent = session.login;
   await _renderTeamsList();
+  await _renderGw2Key();
   await _renderLegacyMigration();
 }
 
@@ -927,6 +951,73 @@ async function _onTeamsListClick(e) {
       await _callbacks.refreshLibraryState?.();
     },
   });
+}
+
+// ─── GW2 API key ─────────────────────────────────────────────────────────────
+// Kept in main; the renderer only ever sees whether one is set and whose it is.
+
+const GW2_KEY_ERRORS = {
+  refused: "That key didn't work. Check you copied all of it.",
+  no_account_permission: "That key doesn't have the account permission. Make one that does.",
+  unavailable: "The Guild Wars 2 API isn't answering. Try again shortly.",
+};
+
+function _setGw2KeyStatus(text, isError = false) {
+  _el.gw2KeyStatus.textContent = text || "";
+  _el.gw2KeyStatus.classList.toggle("settings-modal__error--ok", !isError && !!text);
+}
+
+function _paintGw2Key(status) {
+  const set = !!status?.set;
+  _el.gw2KeyOff.hidden = set;
+  _el.gw2KeyOn.hidden = !set;
+  _el.gw2KeyAccount.textContent = set ? (status.accountName || "your GW2 account") : "";
+}
+
+async function _renderGw2Key() {
+  _setGw2KeyStatus("");
+  const status = await window.desktopApi.gw2KeyStatus?.().catch(() => null);
+  _paintGw2Key(status);
+}
+
+async function _saveGw2Key() {
+  const key = _el.gw2KeyInput.value.trim();
+  if (!key) { _setGw2KeyStatus("Paste a key first.", true); return; }
+  _el.gw2KeySave.disabled = true;
+  _el.gw2KeyInput.disabled = true;
+  _el.gw2KeySave.textContent = "Checking…";
+  _setGw2KeyStatus("");
+  try {
+    const out = await window.desktopApi.setGw2Key(key);
+    if (!out?.ok) {
+      _setGw2KeyStatus(GW2_KEY_ERRORS[out?.reason] || GW2_KEY_ERRORS.unavailable, true);
+      return;
+    }
+    _el.gw2KeyInput.value = "";
+    _paintGw2Key({ set: true, accountName: out.accountName });
+  } catch (err) {
+    _setGw2KeyStatus(err?.message || String(err), true);
+  } finally {
+    _el.gw2KeySave.disabled = false;
+    _el.gw2KeyInput.disabled = false;
+    _el.gw2KeySave.textContent = "Add key";
+  }
+}
+
+async function _removeGw2Key() {
+  const ok = await showConfirmModal({
+    title: "Remove your GW2 API key?",
+    body: "Guilds you've linked stay linked. You'll need a key again to link another.",
+    confirmLabel: "Remove",
+    cancelLabel: "Cancel",
+  });
+  if (!ok) return;
+  try {
+    await window.desktopApi.clearGw2Key();
+    _paintGw2Key({ set: false });
+  } catch (err) {
+    _setGw2KeyStatus(err?.message || String(err), true);
+  }
 }
 
 async function _enableTeams() {
