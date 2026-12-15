@@ -166,7 +166,7 @@ const SESSION = { sessionToken: "sess", userId: "me", login: "me" };
 function apiError(code, extra = {}) {
   const { SyncApiError } = jest.requireActual("../../src/main/syncApi");
   const status = { SYNC_UNAUTHORIZED: 401, SYNC_FORBIDDEN: 403, SYNC_NOT_FOUND: 404, SYNC_CONFLICT: 409, SYNC_TOO_LARGE: 413, SYNC_RATE_LIMITED: 429, SYNC_INVALID: 400, SYNC_OFFLINE: 0 }[code];
-  return new SyncApiError(code, extra.message || code, { status, current: extra.current || null });
+  return new SyncApiError(code, extra.message || code, { status, current: extra.current || null, buildIds: extra.buildIds || null });
 }
 
 function makeFakeApi() {
@@ -984,5 +984,19 @@ describe("GW2 key and guild comps IPC", () => {
     expect(flush).not.toHaveBeenCalled();
     await invoke("teams:unlink-guild", TEAM_ID, "AAA");
     expect(mockApi.unlinkTeamGuild).toHaveBeenCalledWith(TEAM_ID, "AAA");
+  });
+
+  test("set-active names a deleted build in the comp instead of the server's 409", async () => {
+    const tree = teamTree();
+    tree.builds.push(build({ id: "gone", title: "Old healer", folderId: "sub", deletedAt: ISO }));
+    await loadMain(tree);
+    jest.spyOn(loaded.TeamSync.prototype, "flushTeam").mockResolvedValue(undefined);
+    mockApi.setCompActive.mockRejectedValue(apiError("SYNC_CONFLICT", { message: "Some builds aren't in this team.", buildIds: ["gone"] }));
+    await expect(invoke("teams:set-active", TEAM_ID, "c1", true)).rejects.toThrow(
+      "1 build in this comp was deleted: \u201cOld healer\u201d. Remove it from the comp, then make it active."
+    );
+    // Other failures pass through as they were.
+    mockApi.setCompActive.mockRejectedValue(apiError("SYNC_FORBIDDEN", { message: "You can't see every build in this comp." }));
+    await expect(invoke("teams:set-active", TEAM_ID, "c1", true)).rejects.toMatchObject({ code: "SYNC_FORBIDDEN" });
   });
 });

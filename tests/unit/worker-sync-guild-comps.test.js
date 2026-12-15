@@ -160,3 +160,60 @@ describe("GET /guild-comps", () => {
     cors(last);
   });
 });
+
+describe("the builds AxiDPS gets are slim", () => {
+  const trait = (id, name) => ({ id, name, icon: "https://render/t.png", description: "A long trait description. ".repeat(10), tier: 2 });
+  const skill = (id, name) => ({ id, name, icon: "https://render/s.png", description: "A long skill description. ".repeat(10), slot: "Utility", type: "Utility", specialization: 0 });
+  const fullBuild = () => ({
+    id: "b1", version: 2, title: "Quickness firebrand", profession: "Guardian", gameMode: "wvw", notes: "Stack on tag.",
+    tags: ["wvw"], images: [{ url: "data:image/png;base64,AAAA" }], folderId: "f1", compIds: ["c1"], pinned: true, sortOrder: 4,
+    deletedAt: null, trashBatchId: "", trashRoot: false, archivedAt: null, archiveBatchId: "", archiveRoot: false,
+    publishedKey: "secret", publishedSlug: "s", buildUrl: "https://x", createdAt: NOW, updatedAt: NOW,
+    selectedLegends: ["", ""], selectedPets: { terrestrial1: 0 }, morphSkillIds: [0, 0, 0],
+    specializations: [{
+      id: 62, name: "Firebrand", elite: true, icon: "https://render/i.png", background: "https://render/bg.png",
+      minorTraits: [trait(1, "Minor")], majorChoices: { 1: 2075, 2: 2103, 3: 2159 },
+      majorTraitsByTier: { 1: [trait(2075, "Archivist of Whispers")], 2: [trait(2103, "Loremaster")], 3: [] },
+      traitChoices: [1, 2, 3],
+    }],
+    skills: { heal: skill(41714, "Mantra of Solace"), utility: [skill(40915, "Mantra of Potence"), null, skill(9153, "Stand Your Ground!")], elite: skill(29965, "Feel My Wrath!") },
+    underwaterSkills: { heal: null, utility: [null, null, null], elite: null },
+    equipment: {
+      statPackage: "Harrier's", relic: "Relic of the Firebrand", food: "91805", utility: "67530", enrichment: "",
+      slots: { head: "Harrier's" }, weapons: { mainhand1: "axe" }, runes: { head: "24836" },
+      sigils: { mainhand1: ["24615", ""] }, infusions: { ring1: ["49432", "", ""] },
+    },
+  });
+
+  test("only the fields the plugin reads, names and ids kept", async () => {
+    const c = await setup();
+    await c.item("T", "b1", "build", fullBuild());
+    await c.item("T", "c1", "comp", { name: "Zerg", buildIds: ["b1"] });
+    await c.link("T", G1);
+    await c.activate("T", "c1");
+    const b = (await (await get(c)).json()).teams[0].comps[0].builds.b1;
+    expect(b).toEqual({
+      id: "b1", title: "Quickness firebrand", profession: "Guardian", gameMode: "wvw", notes: "Stack on tag.",
+      specializations: [{
+        id: 62, name: "Firebrand", elite: true, majorChoices: { 1: 2075, 2: 2103, 3: 2159 },
+        majorTraitsByTier: { 1: [{ id: 2075, name: "Archivist of Whispers" }], 2: [{ id: 2103, name: "Loremaster" }], 3: [] },
+      }],
+      skills: {
+        heal: { id: 41714, name: "Mantra of Solace" },
+        utility: [{ id: 40915, name: "Mantra of Potence" }, null, { id: 9153, name: "Stand Your Ground!" }],
+        elite: { id: 29965, name: "Feel My Wrath!" },
+      },
+      underwaterSkills: { heal: null, utility: [null, null, null], elite: null },
+      equipment: {
+        slots: { head: "Harrier's" }, weapons: { mainhand1: "axe" }, runes: { head: "24836" },
+        sigils: { mainhand1: ["24615", ""] }, infusions: { ring1: ["49432", "", ""] },
+        relic: "Relic of the Firebrand", food: "91805", utility: "67530",
+      },
+    });
+    const text = JSON.stringify(b);
+    for (const gone of ["description", "icon", "background", "minorTraits", "images", "compIds", "folderId", "tags", "sortOrder", "trash", "archive", "published", "traitChoices"]) {
+      expect(text).not.toContain(gone);
+    }
+    expect(text.length).toBeLessThan(JSON.stringify(fullBuild()).length / 3);
+  });
+});

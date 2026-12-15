@@ -1,5 +1,5 @@
 "use strict";
-const { outsideBuildIds, rewireCompBuildIds, copyForTeam } = require("../../src/main/compTeamBuilds");
+const { outsideBuildIds, rewireCompBuildIds, copyForTeam, activeConflictMessage } = require("../../src/main/compTeamBuilds");
 
 // Folder ids "A/x" belong to team A; "p/x" is personal.
 const teamRootFor = (folderId) => {
@@ -85,5 +85,24 @@ describe("copyOutsideBuildsIntoTeam", () => {
   test("outsideBuildIds is empty for a personal comp", () => {
     const { comp, builds } = mk();
     expect(outsideBuildIds({ ...comp, folderId: "p/c" }, builds, [], teamRootFor)).toEqual([]);
+  });
+});
+
+describe("activeConflictMessage", () => {
+  const live = [{ id: "l1", title: "Quickness herald" }];
+  const trashed = [{ id: "t1", title: "Old healer" }, { id: "t2", title: "Old dps" }];
+  test("a trashed build is named; a build gone for good is counted", () => {
+    expect(activeConflictMessage(["t1"], live, trashed))
+      .toBe("1 build in this comp was deleted: \u201cOld healer\u201d. Remove it from the comp, then make it active.");
+    expect(activeConflictMessage(["x"], live, trashed))
+      .toBe("1 build in this comp was deleted. Remove it from the comp, then make it active.");
+    expect(activeConflictMessage(["t1", "t2", "x"], live, trashed))
+      .toBe("3 builds in this comp were deleted: \u201cOld healer\u201d, \u201cOld dps\u201d and 1 more. Remove them from the comp, then make it active.");
+  });
+  test("a build still in the library hasn't reached the team", () => {
+    expect(activeConflictMessage(["l1", "t1"], live, trashed)).toBe(
+      "1 build in this comp was deleted: \u201cOld healer\u201d. Remove it from the comp, then make it active. " +
+      "1 build in this comp isn't in the team yet: \u201cQuickness herald\u201d. Copy it into the team, or try again in a moment."
+    );
   });
 });

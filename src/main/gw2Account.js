@@ -43,12 +43,28 @@ async function listMyGuilds(key, fetchImpl) {
   return out;
 }
 
+const REFUSED = "That GW2 API key was refused.";
+const UNAVAILABLE = "The Guild Wars 2 API isn't answering. Try again shortly.";
+
+// Only a 400/401/403 means the key itself was refused; a GW2 outage (5xx, no
+// answer, an unreadable one) says so instead of blaming the key.
 async function subtoken(key, fetchImpl) {
   const expire = new Date(Date.now() + 5 * 60_000).toISOString();
-  const r = await get("/v2/createsubtoken", key, fetchImpl, { permissions: "account", expire });
-  if (!r.ok) throw new Error("That GW2 API key was refused.");
-  const t = ((await r.json()) || {}).subtoken;
-  if (!t) throw new Error("That GW2 API key was refused.");
+  let r;
+  try {
+    r = await get("/v2/createsubtoken", key, fetchImpl, { permissions: "account", expire });
+  } catch {
+    throw new Error(UNAVAILABLE);
+  }
+  if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error(REFUSED);
+  if (!r.ok) throw new Error(UNAVAILABLE);
+  let t;
+  try {
+    t = ((await r.json()) || {}).subtoken;
+  } catch {
+    throw new Error(UNAVAILABLE);
+  }
+  if (!t) throw new Error(UNAVAILABLE);
   return t;
 }
 

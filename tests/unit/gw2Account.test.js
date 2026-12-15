@@ -64,5 +64,14 @@ describe("subtoken", () => {
   });
   test("throws when GW2 refuses", async () => {
     await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(401, {}) }))).rejects.toThrow(/refused/i);
+    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(403, {}) }))).rejects.toThrow(/refused/i);
+  });
+  test("a GW2 outage isn't blamed on the key", async () => {
+    const outage = /^The Guild Wars 2 API isn't answering\. Try again shortly\.$/;
+    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(503, {}) }))).rejects.toThrow(outage);
+    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(500, {}) }))).rejects.toThrow(outage);
+    await expect(subtoken("KEY", jest.fn(async () => { throw new Error("down"); }))).rejects.toThrow(outage);
+    const unreadable = jest.fn(async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("bad"); } }));
+    await expect(subtoken("KEY", unreadable)).rejects.toThrow(outage);
   });
 });

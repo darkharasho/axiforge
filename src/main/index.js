@@ -74,7 +74,7 @@ const { autoPublishDecision, bulkPublishCandidates } = require("./autoPublish");
 const { createPublishBatch, publishedPageUrl, displayTitle, pageThemes, PAGES_TIMEOUT_MS } = require("./publishBatch");
 const { createPagesLive } = require("./pagesLive");
 const { randomUUID } = require("node:crypto");
-const { outsideBuildIds, copyOutsideBuildsIntoTeam } = require("./compTeamBuilds");
+const { outsideBuildIds, copyOutsideBuildsIntoTeam, activeConflictMessage } = require("./compTeamBuilds");
 const { assertCanMoveOutOfTeam, assertFolderTreeFits, withoutReceiptHashes } = require("./teamGuards");
 
 
@@ -2772,10 +2772,18 @@ const readyWork = app.whenReady().then(async () => {
   // builds against what it has, so builds just copied into the team (or a comp
   // saved a moment ago) would still read as outside it until the debounced
   // flush fires.
+  // A 409 lists the builds the server can't find in the team. Its buildIds
+  // don't survive IPC, so name them here: a deleted build gets no copy prompt
+  // (the library no longer has it), and the comp has to drop it.
   handle("teams:set-active", async (_e, teamId, compId, on) => {
     if (!on) return teamSync.api.clearCompActive(teamId, compId);
     await teamSync.flushTeam(teamId).catch(() => {});
-    return teamSync.api.setCompActive(teamId, compId);
+    try {
+      return await teamSync.api.setCompActive(teamId, compId);
+    } catch (err) {
+      if (err?.code !== "SYNC_CONFLICT" || !Array.isArray(err.buildIds) || !err.buildIds.length) throw err;
+      throw new Error(activeConflictMessage(err.buildIds, await store.listBuilds(), await store.listTrashedBuilds()));
+    }
   });
   // Item id -> author user id, for the smart-folder ownership filters. Only the
   // creator's id, never the session token: this is the same identity the

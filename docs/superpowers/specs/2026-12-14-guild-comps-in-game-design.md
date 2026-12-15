@@ -130,6 +130,10 @@ GET /guild-comps      header: X-GW2-Token: <subtoken>
   }
 ```
 
+- A build body is slim: only what the plugin reads (title, profession, notes, trait lines with
+  their picks and trait names, skill ids and names, gear slots, weapons, runes, sigils, infusions,
+  relic, food, utility). Descriptions, icons, images and library-only fields stay out, so several
+  builds fit the plugin's offline cache.
 - The Worker resolves the account's guilds via `/v2/account` (the `account` scope lists them),
   then `team_guilds` → `active_comps` → `items` (comp and its builds; skip deleted).
 - Cache the token → guilds lookup in KV keyed by a hash of the token for 10 minutes, so

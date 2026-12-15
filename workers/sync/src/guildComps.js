@@ -38,9 +38,52 @@ function parse(text) {
 
 const placeholders = (n) => Array.from({ length: n }, () => "?").join(",");
 
-function stripPublished(body) {
+// A build as the AxiDPS plugin reads it (gearCheck.js, match.js, view.js and
+// comps.js in axidps-guild-comps). An allow-list: a full build is ~14 KB, mostly
+// trait and skill descriptions, icons and backgrounds the plugin never shows,
+// and it has to fit several builds in a 14 KB offline cache. Library-only
+// fields (folder, tags, trash/archive stamps, published receipts) stay home.
+const BUILD_KEYS = ["id", "title", "name", "profession", "gameMode", "notes"];
+const EQUIPMENT_KEYS = ["slots", "weapons", "runes", "sigils", "infusions", "relic", "food", "utility"];
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+function pick(obj, keys) {
   const out = {};
-  for (const [k, v] of Object.entries(body)) if (!k.startsWith("published")) out[k] = v;
+  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  return out;
+}
+
+// {id, name} of a trait or skill ref; null/empty stays as it was.
+const ref = (r) => (isObj(r) ? pick(r, ["id", "name"]) : r);
+
+function slimSpec(spec) {
+  if (!isObj(spec)) return spec;
+  const out = pick(spec, ["id", "name", "elite", "majorChoices"]);
+  if (isObj(spec.majorTraitsByTier)) {
+    out.majorTraitsByTier = {};
+    for (const [tier, refs] of Object.entries(spec.majorTraitsByTier)) {
+      out.majorTraitsByTier[tier] = Array.isArray(refs) ? refs.map(ref) : refs;
+    }
+  }
+  return out;
+}
+
+function slimSkills(skills) {
+  if (!isObj(skills)) return skills;
+  const out = {};
+  if (skills.heal !== undefined) out.heal = ref(skills.heal);
+  if (skills.utility !== undefined) out.utility = Array.isArray(skills.utility) ? skills.utility.map(ref) : skills.utility;
+  if (skills.elite !== undefined) out.elite = ref(skills.elite);
+  return out;
+}
+
+function slimBuild(body) {
+  if (!isObj(body)) return {};
+  const out = pick(body, BUILD_KEYS);
+  if (Array.isArray(body.specializations)) out.specializations = body.specializations.map(slimSpec);
+  if (body.skills !== undefined) out.skills = slimSkills(body.skills);
+  if (body.underwaterSkills !== undefined) out.underwaterSkills = slimSkills(body.underwaterSkills);
+  if (isObj(body.equipment)) out.equipment = pick(body.equipment, EQUIPMENT_KEYS);
   return out;
 }
 
@@ -138,7 +181,7 @@ async function handle(request, env, deps) {
       const { results } = await env.SYNC_DB.prepare(
         `SELECT id, body FROM items WHERE team_id = ? AND type = 'build' AND deleted = 0 AND body IS NOT NULL AND id IN (${placeholders(chunk.length)})`
       ).bind(team.teamId, ...chunk).all();
-      for (const row of results) found.set(row.id, stripPublished(parse(row.body)));
+      for (const row of results) found.set(row.id, slimBuild(parse(row.body)));
     }
     for (const comp of team.comps) {
       for (const id of comp.buildIds) if (found.has(id)) comp.builds[id] = found.get(id);
@@ -159,4 +202,4 @@ async function getGuildComps(request, env, deps = {}) {
   }
 }
 
-module.exports = { getGuildComps, preflight, withCors };
+module.exports = { getGuildComps, preflight, withCors, slimBuild };
