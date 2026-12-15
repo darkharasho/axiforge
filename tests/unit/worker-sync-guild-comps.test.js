@@ -6,7 +6,7 @@ const NOW = "2026-08-21T12:00:00.000Z";
 const G1 = "AAAAAAAA-0000-0000-0000-000000000001";
 const G2 = "BBBBBBBB-0000-0000-0000-000000000002";
 
-async function setup(accountGuilds = [G1.toLowerCase()]) {
+async function setup() {
   const db = createTestD1();
   await db.applyMigrations();
   await db.prepare("INSERT INTO users (id, display_name, avatar_url, created_at) VALUES ('u', 'u', NULL, ?)").bind(NOW).run();
@@ -22,22 +22,17 @@ async function setup(accountGuilds = [G1.toLowerCase()]) {
     db.prepare("INSERT INTO team_guilds (team_id, guild_id, guild_name, guild_tag, linked_by, linked_at) VALUES (?, ?, ?, ?, 'u', ?)").bind(team, gid, name, tag, NOW).run();
   const activate = (team, comp) =>
     db.prepare("INSERT INTO active_comps (team_id, comp_id, set_by, set_at) VALUES (?, ?, 'u', ?)").bind(team, comp, NOW).run();
-  const calls = { n: 0 };
-  const deps = {
-    now: () => Date.parse(NOW),
-    fetchImpl: async () => {
-      calls.n++;
-      return new Response(JSON.stringify({ guilds: accountGuilds }), { status: 200 });
-    },
-  };
-  return { env, db, item, link, activate, deps, calls };
+  // The Worker must never call out: the GW2 API refuses Cloudflare's addresses.
+  const deps = { now: () => Date.parse(NOW), fetchImpl: jest.fn(async () => { throw new Error("no outbound calls"); }) };
+  return { env, db, item, link, activate, deps };
 }
 
-const get = (c, headers = { "X-GW2-Token": "tok-1" }, deps) =>
-  handleSync(new Request("https://x/api/sync/guild-comps", { headers }), c.env, deps || c.deps);
+const get = (c, guilds = [G1.toLowerCase()]) => {
+  const q = guilds === null ? "" : `?guilds=${encodeURIComponent(guilds.join(","))}`;
+  return handleSync(new Request(`https://x/api/sync/guild-comps${q}`), c.env, c.deps);
+};
 const cors = (res) => {
   expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
-  expect(res.headers.get("Access-Control-Allow-Headers")).toBe("X-GW2-Token");
   expect(res.headers.get("Access-Control-Allow-Methods")).toBe("GET, OPTIONS");
   expect(res.headers.get("Access-Control-Max-Age")).toBe("86400");
 };
@@ -59,28 +54,32 @@ describe("GET /guild-comps", () => {
     cors(res);
   });
 
-  test("missing header gives 401 unauthorized with CORS", async () => {
+  test("no guilds gives an empty answer with CORS", async () => {
     const c = await setup();
-    const res = await get(c, {});
-    expect(res.status).toBe(401);
-    expect((await res.json()).error).toEqual({ code: "unauthorized", message: "Add a GW2 API key in AxiDPS." });
-    cors(res);
-    expect(c.calls.n).toBe(0);
+    await seedBasic(c);
+    for (const g of [null, []]) {
+      const res = await get(c, g);
+      expect(res.status).toBe(200);
+      cors(res);
+      expect(await res.json()).toEqual({ guilds: [], teams: [] });
+    }
   });
 
-  test("GW2 401 gives 401 invalid_token with CORS", async () => {
+  test("a bad guild id or more than 10 gives 400 with CORS", async () => {
     const c = await setup();
-    const res = await get(c, { "X-GW2-Token": "bad" }, { ...c.deps, fetchImpl: async () => new Response("{}", { status: 401 }) });
-    expect(res.status).toBe(401);
-    expect((await res.json()).error.code).toBe("invalid_token");
-    cors(res);
+    for (const g of [["nope"], [G1, "nope"], Array.from({ length: 11 }, (_, i) => `AAAAAAAA-0000-0000-0000-${String(i).padStart(12, "0")}`)]) {
+      const res = await get(c, g);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe("invalid");
+      cors(res);
+    }
   });
 
-  test("GW2 outage gives 502 with CORS", async () => {
+  test("never calls out", async () => {
     const c = await setup();
-    const res = await get(c, { "X-GW2-Token": "t" }, { ...c.deps, fetchImpl: async () => new Response("{}", { status: 500 }) });
-    expect(res.status).toBe(502);
-    cors(res);
+    await seedBasic(c);
+    expect((await get(c)).status).toBe(200);
+    expect(c.deps.fetchImpl).not.toHaveBeenCalled();
   });
 
   test("returns active comps with their builds, no published keys, no inactive comps", async () => {
@@ -101,10 +100,10 @@ describe("GET /guild-comps", () => {
   });
 
   test("a team linked to two of the caller's guilds is listed once", async () => {
-    const c = await setup([G1, G2]);
+    const c = await setup();
     await seedBasic(c);
     await c.link("T", G2);
-    const body = await (await get(c)).json();
+    const body = await (await get(c, [G1, G2, G1])).json();
     expect(body.guilds.map((g) => g.guildId).sort()).toEqual([G1, G2]);
     expect(body.teams).toHaveLength(1);
     expect(body.teams[0].guildIds.sort()).toEqual([G1, G2]);
@@ -140,21 +139,10 @@ describe("GET /guild-comps", () => {
     expect(Object.keys(comp.builds)).toEqual(["b1"]);
   });
 
-  test("second call within 10 minutes does not call GW2 again", async () => {
-    const c = await setup();
-    await seedBasic(c);
-    await get(c);
-    await get(c);
-    expect(c.calls.n).toBe(1);
-    c.env.SYNC_RL._advance(11 * 60 * 1000);
-    await get(c, undefined, { ...c.deps, now: () => Date.parse(NOW) + 11 * 60 * 1000 });
-    expect(c.calls.n).toBe(2);
-  });
-
-  test("31st request in a minute for one token is rate limited, with CORS", async () => {
+  test("121st request in a minute from one address is rate limited, with CORS", async () => {
     const c = await setup();
     let last;
-    for (let i = 0; i < 31; i++) last = await get(c);
+    for (let i = 0; i < 121; i++) last = await get(c);
     expect(last.status).toBe(429);
     expect(last.headers.get("Retry-After")).toBeTruthy();
     cors(last);

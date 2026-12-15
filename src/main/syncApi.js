@@ -99,10 +99,10 @@ class SyncApi {
   }
 
   // Guild links and active comps. Neither is an item: no seq, no /changes.
-  // The GW2 key never comes here, only a short-lived `account` subtoken.
+  // The GW2 key never comes here: linking sends the guild's id, name and tag.
   listTeamGuilds(teamId) { return this.#request("GET", `/teams/${encodeURIComponent(teamId)}/guilds`); }
-  linkTeamGuild(teamId, guildId, gw2Token) {
-    return this.#request("POST", `/teams/${encodeURIComponent(teamId)}/guilds`, { body: { guildId, gw2Token } });
+  linkTeamGuild(teamId, { guildId, name, tag }) {
+    return this.#request("POST", `/teams/${encodeURIComponent(teamId)}/guilds`, { body: { guildId, name, tag } });
   }
   unlinkTeamGuild(teamId, guildId) {
     return this.#request("DELETE", `/teams/${encodeURIComponent(teamId)}/guilds/${encodeURIComponent(guildId)}`);

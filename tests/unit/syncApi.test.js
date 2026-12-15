@@ -96,11 +96,11 @@ describe("SyncApi", () => {
       expect(r.init.method).toBe("GET");
       expect(r.out).toEqual([{ guildId: "G" }]);
     });
-    test("linkTeamGuild posts guildId and gw2Token", async () => {
-      const r = await call((a) => a.linkTeamGuild("t1", "G", "SUB"), 201, { guildId: "G" });
+    test("linkTeamGuild posts guildId, name and tag", async () => {
+      const r = await call((a) => a.linkTeamGuild("t1", { guildId: "G", name: "Alpha", tag: "AL" }), 201, { guildId: "G" });
       expect(r.init.method).toBe("POST");
       expect(r.url).toBe("http://x/api/sync/teams/t1/guilds");
-      expect(JSON.parse(r.init.body)).toEqual({ guildId: "G", gw2Token: "SUB" });
+      expect(JSON.parse(r.init.body)).toEqual({ guildId: "G", name: "Alpha", tag: "AL" });
     });
     test("unlinkTeamGuild", async () => {
       const r = await call((a) => a.unlinkTeamGuild("t1", "G"), 204);

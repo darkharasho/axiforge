@@ -1,21 +1,21 @@
 "use strict";
-// GET /guild-comps: the one public endpoint. A GW2 API key (header X-GW2-Token)
-// proves which guilds the caller is in; teams linked to those guilds hand out
-// their active comps and the builds in them. The key is never stored or logged:
-// only its hash keys a short guild-list cache.
-const { json, errorResponse, sha256Hex } = require("./db");
+// GET /guild-comps?guilds=<id>,<id>: the one public endpoint. The caller reads
+// its own guild ids from the GW2 API and sends them (the GW2 API refuses
+// Cloudflare's shared addresses, so the server can't ask it); teams linked to
+// those guilds hand out their active comps and the builds in them. Membership
+// isn't proven: anyone with a guild's id can read its active comps.
+const { json, errorResponse } = require("./db");
 const { checkRateLimit } = require("./ratelimit");
-const { fetchAccountGuilds, Gw2Error } = require("./gw2");
+const { normalizeGuildId } = require("./gw2");
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "X-GW2-Token",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
-const CACHE_TTL_SECONDS = 600;
-const TOKEN_LIMIT_PER_MIN = 30;
 const IP_LIMIT_PER_MIN = 120;
+// A GW2 account is in at most 5 guilds; a little room for that ever changing.
+const MAX_GUILDS = 10;
 const CHUNK = 50;
 
 function withCors(res) {
@@ -87,45 +87,24 @@ function slimBuild(body) {
   return out;
 }
 
-async function guildIdsFor(token, tokenHash, env, deps) {
-  const key = `g2c:${tokenHash}`;
-  if (env.SYNC_RL) {
-    try {
-      const cached = await env.SYNC_RL.get(key);
-      if (cached) {
-        const ids = JSON.parse(cached);
-        if (Array.isArray(ids)) return ids;
-      }
-    } catch { /* cache is best effort */ }
-  }
-  const ids = await fetchAccountGuilds(token, deps);
-  if (env.SYNC_RL) {
-    try { await env.SYNC_RL.put(key, JSON.stringify(ids), { expirationTtl: CACHE_TTL_SECONDS }); } catch { /* best effort */ }
-  }
-  return ids;
+// The ?guilds= list as normalized, de-duplicated guild ids, or null if any is bad.
+function guildIdsFrom(request) {
+  const raw = new URL(request.url).searchParams.get("guilds") || "";
+  const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
+  if (parts.length > MAX_GUILDS) return null;
+  const ids = parts.map(normalizeGuildId);
+  if (ids.some((id) => !id)) return null;
+  return [...new Set(ids)];
 }
 
 async function handle(request, env, deps) {
-  const token = (request.headers.get("X-GW2-Token") || "").trim();
-  if (!token) return errorResponse("unauthorized", "Add a GW2 API key in AxiDPS.");
-
-  const tokenHash = await sha256Hex(token);
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  for (const [k, limit] of [[`g2c:ip:${ip}`, IP_LIMIT_PER_MIN], [`g2c:tok:${tokenHash}`, TOKEN_LIMIT_PER_MIN]]) {
-    const rl = await checkRateLimit(env.SYNC_RL, k, limit, 60, deps);
-    if (!rl.ok) return errorResponse("rate_limited", "Too many requests. Try again shortly.", 429, { "Retry-After": String(rl.retryAfterSeconds) });
-  }
+  const rl = await checkRateLimit(env.SYNC_RL, `g2c:ip:${ip}`, IP_LIMIT_PER_MIN, 60, deps);
+  if (!rl.ok) return errorResponse("rate_limited", "Too many requests. Try again shortly.", 429, { "Retry-After": String(rl.retryAfterSeconds) });
 
-  let mine;
-  try {
-    mine = await guildIdsFor(token, tokenHash, env, deps);
-  } catch (err) {
-    if (err instanceof Gw2Error) {
-      if (err.code === "invalid_token") return errorResponse("invalid_token", "That GW2 API key was refused.", 401);
-      return errorResponse("unavailable", "The Guild Wars 2 API isn't answering. Try again shortly.");
-    }
-    throw err;
-  }
+  const mine = guildIdsFrom(request);
+  if (!mine) return errorResponse("invalid", "Send up to 10 guild ids, separated by commas.");
+  if (!mine.length) return json({ guilds: [], teams: [] });
 
   // team_guilds (caller's guilds) -> active_comps -> live comp items
   const rows = [];

@@ -94,7 +94,6 @@ jest.mock("../../src/main/syncApi", () => {
 jest.mock("../../src/main/gw2Account", () => ({
   checkKey: jest.fn(async () => ({ ok: true, accountName: "Morph.1234" })),
   listMyGuilds: jest.fn(async () => [{ id: "AAA", name: "Alpha", tag: "AL" }]),
-  subtoken: jest.fn(async () => "SUB"),
 }));
 jest.mock("../../src/main/gw2Data", () => ({
   getProfessionList: jest.fn(async () => []),
@@ -951,14 +950,16 @@ describe("GW2 key and guild comps IPC", () => {
     expect((await invoke("gw2:key-status")).set).toBe(false);
   });
 
-  test("linking sends a subtoken, never the key; no key means a plain error", async () => {
+  test("linking sends the guild's id, name and tag, never the key; no key means a plain error", async () => {
     await loadMain();
     await expect(invoke("teams:link-guild", TEAM_ID, "AAA")).rejects.toThrow(/GW2 API key/);
     await invoke("gw2:set-key", "KEY");
     mockApi.linkTeamGuild.mockResolvedValue({ guildId: "AAA" });
-    await invoke("teams:link-guild", TEAM_ID, "AAA");
-    expect(gw2().subtoken).toHaveBeenLastCalledWith("KEY");
-    expect(mockApi.linkTeamGuild).toHaveBeenCalledWith(TEAM_ID, "AAA", "SUB");
+    await invoke("teams:link-guild", TEAM_ID, "aaa");
+    expect(gw2().listMyGuilds).toHaveBeenLastCalledWith("KEY");
+    expect(mockApi.linkTeamGuild).toHaveBeenCalledWith(TEAM_ID, { guildId: "AAA", name: "Alpha", tag: "AL" });
+    expect(JSON.stringify(mockApi.linkTeamGuild.mock.calls)).not.toContain("KEY");
+    await expect(invoke("teams:link-guild", TEAM_ID, "ZZZ")).rejects.toThrow("Your GW2 account isn't in that guild.");
     expect(await invoke("gw2:my-guilds")).toEqual([{ id: "AAA", name: "Alpha", tag: "AL" }]);
   });
 

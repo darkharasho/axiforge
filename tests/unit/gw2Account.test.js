@@ -1,5 +1,5 @@
 "use strict";
-const { checkKey, listMyGuilds, subtoken } = require("../../src/main/gw2Account");
+const { checkKey, listMyGuilds } = require("../../src/main/gw2Account");
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 function route(map) {
@@ -45,33 +45,16 @@ describe("listMyGuilds", () => {
       { id: "AAA", name: "Alpha", tag: "AL" }, { id: "BBB", name: "Beta", tag: "BE" },
     ]);
   });
+  test("a guild the API won't describe is left out", async () => {
+    const f = route({
+      "/v2/account": json(200, { name: "M", guilds: ["AAA", "BBB"] }),
+      "/v2/guild/AAA": json(503, {}),
+      "/v2/guild/BBB": json(200, { id: "BBB", name: "Beta", tag: "BE" }),
+    });
+    await expect(listMyGuilds("KEY", f)).resolves.toEqual([{ id: "BBB", name: "Beta", tag: "BE" }]);
+  });
   test("no guilds gives an empty list", async () => {
     const f = route({ "/v2/account": json(200, { name: "M" }) });
     await expect(listMyGuilds("KEY", f)).resolves.toEqual([]);
-  });
-});
-
-describe("subtoken", () => {
-  test("asks for account permission, expiring in about five minutes", async () => {
-    const f = route({ "/v2/createsubtoken": json(200, { subtoken: "SUB" }) });
-    await expect(subtoken("KEY", f)).resolves.toBe("SUB");
-    const u = new URL(f.mock.calls[0][0]);
-    expect(u.searchParams.get("permissions")).toBe("account");
-    const ms = Date.parse(u.searchParams.get("expire")) - Date.now();
-    expect(ms).toBeGreaterThan(4 * 60_000);
-    expect(ms).toBeLessThanOrEqual(5 * 60_000);
-    expect(f.mock.calls[0][1].headers.Authorization).toBe("Bearer KEY");
-  });
-  test("throws when GW2 refuses", async () => {
-    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(401, {}) }))).rejects.toThrow(/refused/i);
-    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(403, {}) }))).rejects.toThrow(/refused/i);
-  });
-  test("a GW2 outage isn't blamed on the key", async () => {
-    const outage = /^The Guild Wars 2 API isn't answering\. Try again shortly\.$/;
-    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(503, {}) }))).rejects.toThrow(outage);
-    await expect(subtoken("KEY", route({ "/v2/createsubtoken": json(500, {}) }))).rejects.toThrow(outage);
-    await expect(subtoken("KEY", jest.fn(async () => { throw new Error("down"); }))).rejects.toThrow(outage);
-    const unreadable = jest.fn(async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("bad"); } }));
-    await expect(subtoken("KEY", unreadable)).rejects.toThrow(outage);
   });
 });

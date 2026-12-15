@@ -2738,7 +2738,7 @@ const readyWork = app.whenReady().then(async () => {
   handle("teams:set-grant", (_e, teamId, folderId, userId, access) => teamSync.setGrant(teamId, folderId, userId, access));
   handle("teams:access", () => teamSync.accessMap());
   // GW2 key for guild comps. The key lives in the encrypted auth blob and never
-  // leaves this machine: linking a guild sends the Worker a short-lived subtoken.
+  // leaves this machine: linking a guild sends the Worker its id, name and tag.
   const gw2Key = async () => {
     const key = (await getAuthRecord()).gw2ApiKey;
     if (!key) throw new Error("Add your GW2 API key first.");
@@ -2764,8 +2764,14 @@ const readyWork = app.whenReady().then(async () => {
   });
   handle("gw2:my-guilds", async () => gw2Account.listMyGuilds(await gw2Key()));
   handle("teams:guilds", (_e, teamId) => teamSync.api.listTeamGuilds(teamId));
-  handle("teams:link-guild", async (_e, teamId, guildId) =>
-    teamSync.api.linkTeamGuild(teamId, guildId, await gw2Account.subtoken(await gw2Key())));
+  // Only a guild your own account is in: looked up here, on your connection.
+  handle("teams:link-guild", async (_e, teamId, guildId) => {
+    const want = String(guildId || "").toUpperCase();
+    const mine = await gw2Account.listMyGuilds(await gw2Key());
+    const g = mine.find((x) => String(x.id).toUpperCase() === want);
+    if (!g) throw new Error("Your GW2 account isn't in that guild.");
+    return teamSync.api.linkTeamGuild(teamId, { guildId: g.id, name: g.name, tag: g.tag || null });
+  });
   handle("teams:unlink-guild", (_e, teamId, guildId) => teamSync.api.unlinkTeamGuild(teamId, guildId));
   handle("teams:active", (_e, teamId) => teamSync.api.listActiveComps(teamId));
   // Turning a comp on: push queued changes first. The server checks the comp's
