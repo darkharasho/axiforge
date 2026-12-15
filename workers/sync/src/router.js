@@ -7,6 +7,7 @@ const auth = require("./auth");
 const teams = require("./teams");
 const items = require("./items");
 const guilds = require("./guilds");
+const activeComps = require("./activeComps");
 
 const PREFIX = "/api/sync";
 
@@ -29,6 +30,9 @@ const ROUTES = [
   ["GET",    /^\/teams\/(?<teamId>[^/]+)\/guilds$/,              guilds.listGuilds,      true],
   ["POST",   /^\/teams\/(?<teamId>[^/]+)\/guilds$/,              guilds.linkGuild,       true],
   ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/guilds\/(?<guildId>[^/]+)$/, guilds.unlinkGuild, true],
+  ["GET",    /^\/teams\/(?<teamId>[^/]+)\/active$/,              activeComps.listActive, true],
+  ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/active\/(?<compId>[^/]+)$/, activeComps.setActive,  true],
+  ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/active\/(?<compId>[^/]+)$/, activeComps.clearActive, true],
   ["GET",    /^\/teams\/(?<teamId>[^/]+)\/changes$/,             items.getChanges,       true],
   ["PUT",    /^\/teams\/(?<teamId>[^/]+)\/items\/(?<itemId>[^/:]+)$/, items.putItem,      true],
   ["DELETE", /^\/teams\/(?<teamId>[^/]+)\/items\/(?<itemId>[^/:]+)$/, items.deleteItem,   true],
