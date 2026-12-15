@@ -4,12 +4,13 @@
 function outsideBuildIds(comp, builds, folders, teamRootFor) {
   const compRoot = teamRootFor(comp.folderId, folders);
   const byId = new Map((builds || []).map((b) => [b.id, b]));
+  if (!compRoot) return [];
   const out = [];
-  for (const id of comp.buildIds || []) {
+  for (const id of new Set(comp.buildIds || [])) {
     const build = byId.get(id);
     if (!build) continue;
     const root = teamRootFor(build.folderId, folders);
-    if (!root || !compRoot || root.teamId !== compRoot.teamId) out.push(id);
+    if (!root || root.teamId !== compRoot.teamId) out.push(id);
   }
   return out;
 }
@@ -42,4 +43,25 @@ function copyForTeam(build, folderId, newId) {
   return copy;
 }
 
-module.exports = { outsideBuildIds, rewireCompBuildIds, copyForTeam };
+/**
+ * Copy every outside build into the comp's team and rewire the comp. If a save
+ * fails, the comp is still rewired to the copies made so far, then the error
+ * is rethrown, so a retry does not copy those builds again.
+ */
+async function copyOutsideBuildsIntoTeam({ comp, builds, folders, teamRootFor, saveBuild, saveComp, newId }) {
+  if (!teamRootFor(comp.folderId, folders)) throw new Error("This comp is not in a team, so there is nothing to copy builds into.");
+  const ids = outsideBuildIds(comp, builds, folders, teamRootFor);
+  const idMap = {};
+  try {
+    for (const id of ids) {
+      const copy = copyForTeam(builds.find((b) => b.id === id), comp.folderId, newId());
+      await saveBuild(copy);
+      idMap[id] = copy.id;
+    }
+  } finally {
+    if (Object.keys(idMap).length) await saveComp(rewireCompBuildIds(comp, idMap));
+  }
+  return { copied: ids.length };
+}
+
+module.exports = { outsideBuildIds, rewireCompBuildIds, copyForTeam, copyOutsideBuildsIntoTeam };

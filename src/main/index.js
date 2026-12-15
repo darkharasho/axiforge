@@ -73,7 +73,8 @@ const { PublishQueue } = require("./publishQueue");
 const { autoPublishDecision, bulkPublishCandidates } = require("./autoPublish");
 const { createPublishBatch, publishedPageUrl, displayTitle, pageThemes, PAGES_TIMEOUT_MS } = require("./publishBatch");
 const { createPagesLive } = require("./pagesLive");
-const { outsideBuildIds, rewireCompBuildIds, copyForTeam } = require("./compTeamBuilds");
+const { randomUUID } = require("node:crypto");
+const { outsideBuildIds, copyOutsideBuildsIntoTeam } = require("./compTeamBuilds");
 const { assertCanMoveOutOfTeam, assertFolderTreeFits, withoutReceiptHashes } = require("./teamGuards");
 
 
@@ -1475,16 +1476,17 @@ const readyWork = app.whenReady().then(async () => {
     return ids.map((id) => ({ id, title: builds.find((b) => b.id === id)?.title || "" }));
   });
   handle("comps:copy-builds-into-team", async (_e, compId) => {
-    const { comp, builds, ids } = await compOutsideBuildList(compId);
-    if (!comp || !ids.length) return { copied: 0 };
-    const idMap = {};
-    for (const id of ids) {
-      const copy = copyForTeam(builds.find((b) => b.id === id), comp.folderId, require("node:crypto").randomUUID());
-      await saveBuildRecord(copy);
-      idMap[id] = copy.id;
-    }
-    await saveCompRecord(rewireCompBuildIds(comp, idMap));
-    return { copied: ids.length };
+    const comp = (await compStore.listComps()).find((c) => c.id === compId);
+    if (!comp) return { copied: 0 };
+    return copyOutsideBuildsIntoTeam({
+      comp,
+      builds: await store.listBuilds(),
+      folders: await folderStore.listFolders(),
+      teamRootFor: (fid, f) => teamSync.teamRootFor(fid, f),
+      saveBuild: saveBuildRecord,
+      saveComp: saveCompRecord,
+      newId: randomUUID,
+    });
   });
   handle("comps:delete", async (_e, id) => {
     const comps = await compStore.listComps();

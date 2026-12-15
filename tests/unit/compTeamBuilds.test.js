@@ -49,3 +49,41 @@ describe("copyForTeam", () => {
     expect(Object.keys(out).some((k) => k.startsWith("published"))).toBe(false);
   });
 });
+
+describe("copyOutsideBuildsIntoTeam", () => {
+  const mk = () => ({
+    comp: { id: "c", folderId: "A/comps", buildIds: ["x", "y", "x"], partyLines: [{ slots: ["x", "y"] }], buildColors: {}, categories: [] },
+    builds: [{ id: "x", title: "X", folderId: "p/b" }, { id: "y", title: "Y", folderId: "B/b" }],
+  });
+  const run = (over = {}) => {
+    const { comp, builds } = mk();
+    const saved = []; const comps = []; let n = 0;
+    const args = { comp, builds, folders: [], teamRootFor, saveBuild: async (b) => { saved.push(b); }, saveComp: async (c) => { comps.push(c); }, newId: () => `n${++n}`, ...over };
+    return { saved, comps, p: require("../../src/main/compTeamBuilds").copyOutsideBuildsIntoTeam(args) };
+  };
+  test("rewires the comp, copies each build once", async () => {
+    const { saved, comps, p } = run();
+    expect(await p).toEqual({ copied: 2 });
+    expect(saved.map((b) => b.title)).toEqual(["X", "Y"]);
+    expect(comps).toHaveLength(1);
+    expect(comps[0].buildIds).toEqual(["n1", "n2", "n1"]);
+    expect(comps[0].partyLines[0].slots).toEqual(["n1", "n2"]);
+  });
+  test("a failing save still rewires to earlier copies, then rejects", async () => {
+    let k = 0;
+    const { comps, p } = run({ saveBuild: async () => { if (++k === 2) throw new Error("boom"); } });
+    await expect(p).rejects.toThrow("boom");
+    expect(comps).toHaveLength(1);
+    expect(comps[0].buildIds).toEqual(["n1", "y", "n1"]);
+  });
+  test("a personal comp is refused", async () => {
+    const { comp, builds } = mk();
+    const { saved, p } = run({ comp: { ...comp, folderId: "p/comps" }, builds });
+    await expect(p).rejects.toThrow(/not in a team/);
+    expect(saved).toHaveLength(0);
+  });
+  test("outsideBuildIds is empty for a personal comp", () => {
+    const { comp, builds } = mk();
+    expect(outsideBuildIds({ ...comp, folderId: "p/c" }, builds, [], teamRootFor)).toEqual([]);
+  });
+});
