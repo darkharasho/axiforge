@@ -73,6 +73,7 @@ const { PublishQueue } = require("./publishQueue");
 const { autoPublishDecision, bulkPublishCandidates } = require("./autoPublish");
 const { createPublishBatch, publishedPageUrl, displayTitle, pageThemes, PAGES_TIMEOUT_MS } = require("./publishBatch");
 const { createPagesLive } = require("./pagesLive");
+const { outsideBuildIds, rewireCompBuildIds, copyForTeam } = require("./compTeamBuilds");
 const { assertCanMoveOutOfTeam, assertFolderTreeFits, withoutReceiptHashes } = require("./teamGuards");
 
 
@@ -1064,7 +1065,7 @@ const readyWork = app.whenReady().then(async () => {
   }
 
   handle("builds:list", async () => (await store.listBuilds()).map(annotateBuild));
-  handle("builds:save", async (_e, rawBuild) => {
+  async function saveBuildRecord(rawBuild) {
     // Main owns the publish receipt: a renderer object can be stale.
     const build = withoutReceiptHashes(rawBuild);
     const existing = build.id ? (await store.listBuilds()).find((b) => b.id === build.id) : null;
@@ -1102,7 +1103,8 @@ const readyWork = app.whenReady().then(async () => {
     }
     await autoPublishAfterSave("build", saved);
     return annotateBuild(saved);
-  });
+  }
+  handle("builds:save", (_e, rawBuild) => saveBuildRecord(rawBuild));
   handle("builds:delete", async (_e, id) => {
     const builds = await store.listBuilds();
     const build = builds.find((b) => b.id === id);
@@ -1426,7 +1428,7 @@ const readyWork = app.whenReady().then(async () => {
   handle("comps:list", async () => (await compStore.listComps()).map(annotateComp));
   // Comp summaries name the builds that moved ("removed Heal Druid") rather than
   // counting them, which needs a title lookup the comp itself does not carry.
-  handle("comps:save", async (_e, rawComp) => {
+  async function saveCompRecord(rawComp) {
     // Main owns the publish receipt: a renderer object can be stale.
     const comp = withoutReceiptHashes(rawComp);
     const existing = comp.id ? (await compStore.listComps()).find((c) => c.id === comp.id) : null;
@@ -1458,6 +1460,31 @@ const readyWork = app.whenReady().then(async () => {
     }
     await autoPublishAfterSave("comp", saved);
     return annotateComp(saved);
+  }
+  handle("comps:save", (_e, rawComp) => saveCompRecord(rawComp));
+  async function compOutsideBuildList(compId) {
+    const comp = (await compStore.listComps()).find((c) => c.id === compId);
+    if (!comp) return { comp: null, builds: [], ids: [] };
+    const builds = await store.listBuilds();
+    const folders = await folderStore.listFolders();
+    const ids = outsideBuildIds(comp, builds, folders, (fid, f) => teamSync.teamRootFor(fid, f));
+    return { comp, builds, ids };
+  }
+  handle("comps:outside-builds", async (_e, compId) => {
+    const { builds, ids } = await compOutsideBuildList(compId);
+    return ids.map((id) => ({ id, title: builds.find((b) => b.id === id)?.title || "" }));
+  });
+  handle("comps:copy-builds-into-team", async (_e, compId) => {
+    const { comp, builds, ids } = await compOutsideBuildList(compId);
+    if (!comp || !ids.length) return { copied: 0 };
+    const idMap = {};
+    for (const id of ids) {
+      const copy = copyForTeam(builds.find((b) => b.id === id), comp.folderId, require("node:crypto").randomUUID());
+      await saveBuildRecord(copy);
+      idMap[id] = copy.id;
+    }
+    await saveCompRecord(rewireCompBuildIds(comp, idMap));
+    return { copied: ids.length };
   });
   handle("comps:delete", async (_e, id) => {
     const comps = await compStore.listComps();

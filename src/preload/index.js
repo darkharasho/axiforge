@@ -99,6 +99,8 @@ contextBridge.exposeInMainWorld("desktopApi", {
   // Comp operations
   listComps: () => ipcRenderer.invoke("comps:list"),
   saveComp: (comp) => ipcRenderer.invoke("comps:save", comp),
+  compOutsideBuilds: (compId) => ipcRenderer.invoke("comps:outside-builds", compId),
+  copyCompBuildsIntoTeam: (compId) => ipcRenderer.invoke("comps:copy-builds-into-team", compId),
   deleteComp: (id) => ipcRenderer.invoke("comps:delete", id),
   reorderComps: (updates) => ipcRenderer.invoke("comps:reorder", updates),
   deleteComps: (ids) => ipcRenderer.invoke("comps:delete-batch", ids),
