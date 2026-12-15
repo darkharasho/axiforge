@@ -9,20 +9,23 @@ const NOW = "2026-08-21T12:00:00.000Z";
 async function setup() {
   const db = createTestD1();
   await db.applyMigrations();
-  for (const id of ["u-mem", "u-other"]) {
+  for (const id of ["u-mem", "u-other", "u-own"]) {
     await db.prepare("INSERT INTO users (id, display_name, avatar_url, created_at) VALUES (?, ?, NULL, ?)").bind(id, id, NOW).run();
   }
   for (const t of ["team-1", "team-2"]) {
     await db.prepare("INSERT INTO teams (id, name, invite_code, seq, created_by, created_at) VALUES (?, 'EWW', ?, 0, 'u-mem', ?)").bind(t, "C" + t, NOW).run();
   }
   await db.prepare("INSERT INTO memberships (team_id, user_id, role, joined_at) VALUES (?, 'u-mem', 'member', ?)").bind(TEAM, NOW).run();
+  await db.prepare("INSERT INTO memberships (team_id, user_id, role, joined_at) VALUES (?, 'u-own', 'owner', ?)").bind(TEAM, NOW).run();
   const env = { SYNC_DB: db };
   const as = (id) => ({ user: { id, login: id, displayName: id, avatarUrl: null } });
   let seq = 0;
-  const item = (team, id, type, body, deleted = 0) =>
-    db.prepare("INSERT INTO items (team_id, id, type, parent_id, body, version, seq, deleted, created_by, updated_by, updated_at) VALUES (?, ?, ?, NULL, ?, 1, ?, ?, 'u-mem', 'u-mem', ?)")
-      .bind(team, id, type, body === null ? null : JSON.stringify(body), ++seq, deleted, NOW).run();
-  return { env, db, item, member: as("u-mem"), other: as("u-other") };
+  const item = (team, id, type, body, deleted = 0, parent = null) =>
+    db.prepare("INSERT INTO items (team_id, id, type, parent_id, body, version, seq, deleted, created_by, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'u-mem', 'u-mem', ?)")
+      .bind(team, id, type, parent, body === null ? null : JSON.stringify(body), ++seq, deleted, NOW).run();
+  const grant = (folder, access, user = "u-mem") =>
+    db.prepare("INSERT INTO folder_grants (team_id, folder_id, user_id, access, granted_by, granted_at) VALUES (?, ?, ?, ?, 'u-mem', ?)").bind(TEAM, folder, user, access, NOW).run();
+  return { env, db, item, grant, member: as("u-mem"), other: as("u-other"), owner: as("u-own") };
 }
 
 const P = (compId) => ({ teamId: TEAM, compId });
@@ -89,6 +92,47 @@ describe("active comps", () => {
     await c.db.prepare("INSERT INTO items (team_id, id, type, body, version, seq, deleted, created_by, updated_by, updated_at) VALUES (?, 'c9', 'comp', '{nope', 1, 99, 0, 'u-mem', 'u-mem', ?)").bind(TEAM, NOW).run();
     expect((await set(c, c.member, "b1")).status).toBe(404);
     expect((await set(c, c.member, "c9")).status).toBe(204);
+  });
+
+  describe("folder grants", () => {
+    async function seed() {
+      const c = await setup();
+      await c.item(TEAM, "secret", "folder", { name: "Officers" });
+      await c.item(TEAM, "b1", "build", {});
+      await c.item(TEAM, "b2", "build", {}, 0, "secret");
+      await c.item(TEAM, "c1", "comp", { buildIds: ["b1", "b2"] });
+      return c;
+    }
+
+    test("a member with 'none' on the folder holding a build gets 403 and nothing is stored", async () => {
+      const c = await seed();
+      await c.grant("secret", "none");
+      const res = await set(c, c.member, "c1");
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toEqual({ code: "forbidden", message: "You can't see every build in this comp." });
+      expect(await (await list(c, c.owner)).json()).toEqual({ compIds: [] });
+    });
+
+    test("the owner can still activate", async () => {
+      const c = await seed();
+      await c.grant("secret", "none");
+      expect((await set(c, c.owner, "c1")).status).toBe(204);
+    });
+
+    test("a member with 'read' on the folder can activate", async () => {
+      const c = await seed();
+      await c.grant("secret", "read");
+      expect((await set(c, c.member, "c1")).status).toBe(204);
+    });
+
+    test("a comp in a folder hidden from the member gives 404", async () => {
+      const c = await setup();
+      await c.item(TEAM, "secret", "folder", { name: "Officers" });
+      await c.item(TEAM, "c1", "comp", { buildIds: [] }, 0, "secret");
+      await c.grant("secret", "none");
+      expect((await set(c, c.member, "c1")).status).toBe(404);
+      expect((await set(c, c.owner, "c1")).status).toBe(204);
+    });
   });
 
   test("routes are registered", () => {
