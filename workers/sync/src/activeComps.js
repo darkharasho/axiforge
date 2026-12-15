@@ -47,7 +47,7 @@ async function listActive(_request, env, _deps, auth, params) {
 // PUT /teams/:teamId/active/:compId
 async function setActive(_request, env, deps, auth, params) {
   if (!(await requireMembership(env, params.teamId, auth.user.id))) return notMember();
-  const compId = decodeURIComponent(params.compId || "");
+  const compId = params.compId || "";
   const comp = await liveComp(env, params.teamId, compId);
   if (!comp) return errorResponse("not_found", "No such comp.");
   const outside = await outsideBuildIds(env, params.teamId, comp);
@@ -61,7 +61,7 @@ async function setActive(_request, env, deps, auth, params) {
 // DELETE /teams/:teamId/active/:compId
 async function clearActive(_request, env, _deps, auth, params) {
   if (!(await requireMembership(env, params.teamId, auth.user.id))) return notMember();
-  await env.SYNC_DB.prepare("DELETE FROM active_comps WHERE team_id = ? AND comp_id = ?").bind(params.teamId, decodeURIComponent(params.compId || "")).run();
+  await env.SYNC_DB.prepare("DELETE FROM active_comps WHERE team_id = ? AND comp_id = ?").bind(params.teamId, params.compId || "").run();
   return new Response(null, { status: 204 });
 }
 

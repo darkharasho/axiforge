@@ -67,7 +67,7 @@ async function linkGuild(request, env, deps, auth, params) {
 // DELETE /teams/:teamId/guilds/:guildId
 async function unlinkGuild(_request, env, _deps, auth, params) {
   if (!(await requireMembership(env, params.teamId, auth.user.id))) return notMember();
-  const guildId = normalizeGuildId(decodeURIComponent(params.guildId || ""));
+  const guildId = normalizeGuildId(params.guildId || "");
   const res = guildId
     ? await env.SYNC_DB.prepare("DELETE FROM team_guilds WHERE team_id = ? AND guild_id = ?").bind(params.teamId, guildId).run()
     : null;
