@@ -590,6 +590,13 @@
 .sm-team__head [data-act="manage"] { margin-left: auto; }
 .settings-modal__btn--small { padding: 3px 8px; font-size: 0.72rem; }
 .settings-modal__error--ok { color: var(--text); }
+/* GW2 API key: one card when set, account on the left and Remove on the right. */
+.sm-gw2key { margin-bottom: 14px; }
+.sm-gw2key .sm-teams-row .settings-modal__btn { white-space: nowrap; }
+.sm-gw2key__linked { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; background: var(--input-bg); border: 1px solid var(--input-border); border-radius: var(--radius-sm); font-size: 0.8rem; }
+.sm-gw2key [hidden] { display: none; }
+.sm-gw2key__account { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.sm-gw2key__label { color: var(--muted); }
 .sm-migrate { padding: 10px 12px; margin-bottom: 12px; background: rgba(240,178,50,.12); border: 1px solid rgba(240,178,50,.28); border-radius: var(--radius-sm); font-size: 0.8rem; }
 .sm-migrate .settings-modal__hint { margin: 6px 0 10px; }
 

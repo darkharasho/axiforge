@@ -25,7 +25,6 @@
 import { state } from "./state.js";
 import { escapeHtml } from "./utils.js";
 import { showConfirmModal } from "./confirm-modal.js";
-import { showChoiceModal } from "./choice-modal.js";
 import { showPrompt } from "./prompt-modal.js";
 import { loadTeamState, rootForTeam } from "./teams.js";
 import { xMarkIcon } from "./library/heroicons.js";
@@ -75,6 +74,13 @@ let _targets = null;
 // a GW2 key to link another with. Both are fetched per open, for the Team tab.
 let _guilds = null;
 let _gw2KeySet = false;
+// The inline guild picker: null (closed), "loading" (fetching your account's
+// guilds) or the guilds you can still link. _guildBusy is the guild being
+// linked or removed; _guildMsg shows under the section; _justLinked flashes.
+let _guildPicker = null;
+let _guildBusy = null;
+let _guildMsg = null;
+let _justLinked = null;
 
 export function initTeamModal() {
   if (typeof document === "undefined" || _overlay) return;
@@ -146,6 +152,10 @@ export async function openTeamModal(teamId, opts = {}) {
   _targets = null;
   _guilds = null;
   _gw2KeySet = false;
+  _guildPicker = null;
+  _guildBusy = null;
+  _guildMsg = null;
+  _justLinked = null;
   _adding = false;
   _pending = null;
 
@@ -506,29 +516,55 @@ function _guildLabel(g) {
 
 /** Guilds whose players see this team's active comps in AxiDPS. */
 function _renderGuilds() {
-  if (_guilds === null) {
-    return `
-      <div class="tm__section">
-        <div class="tm__section-label">Guilds</div>
-        <p class="tm__hint">Loading…</p>
-      </div>
-    `;
-  }
-  const rows = _guilds.map((g) => `
-    <div class="tm__row tm__guild" data-guild-id="${escapeHtml(g.guildId)}" data-guild-name="${escapeHtml(g.name || "")}">
-      <span class="tm__value">${escapeHtml(_guildLabel(g))}${g.linkedBy?.login ? `, linked by ${escapeHtml(g.linkedBy.login)}` : ""}</span>
-      <button class="tm__btn tm__btn--small" data-act="unlink-guild" type="button">Remove</button>
-    </div>`).join("");
-  return `
-    <div class="tm__section">
+  const head = `
       <div class="tm__section-label">Guilds</div>
-      <p class="tm__hint">Players in these guilds see this team's active comps in AxiDPS.</p>
-      ${rows}
-      ${_gw2KeySet
-        ? `<button class="tm__btn" data-act="link-guild" type="button">Link a guild</button>`
-        : `<p class="tm__hint">Add your GW2 API key in Settings to link a guild.</p>`}
-    </div>
-  `;
+      <p class="tm__hint">Players in these guilds see this team's active comps in AxiDPS.</p>`;
+  if (_guilds === null) {
+    return `<div class="tm__section">${head}<p class="tm__hint">Loading…</p></div>`;
+  }
+  const rows = _guilds.map((g) => {
+    const id = String(g.guildId);
+    const busy = _guildBusy === id;
+    return `
+    <div class="tm__guild${_justLinked === id ? " tm__guild--new" : ""}" data-guild-id="${escapeHtml(id)}" data-guild-name="${escapeHtml(g.name || "")}">
+      <div class="tm__guild-text">
+        <span class="tm__guild-name">${g.tag ? `<span class="tm__guild-tag">[${escapeHtml(g.tag)}]</span> ` : ""}${escapeHtml(g.name || id)}</span>
+        ${g.linkedBy?.login ? `<span class="tm__guild-meta">Linked by ${escapeHtml(g.linkedBy.login)}</span>` : ""}
+      </div>
+      <button class="tm__btn tm__btn--small" data-act="unlink-guild" type="button"${_guildBusy ? " disabled" : ""}>${busy ? "Removing…" : "Remove"}</button>
+    </div>`;
+  }).join("");
+  const list = rows ? `<div class="tm__guilds">${rows}</div>` : "";
+  let foot;
+  if (!_gw2KeySet) {
+    foot = `<p class="tm__hint tm__hint--foot">Add your GW2 API key in Settings to link a guild.</p>`;
+  } else if (_guildPicker === "loading") {
+    foot = `<button class="tm__btn" type="button" disabled><span class="tm__spinner" aria-hidden="true"></span>Loading your guilds…</button>`;
+  } else if (Array.isArray(_guildPicker)) {
+    foot = `
+      <div class="tm__picker">
+        <div class="tm__picker-head">
+          <span>Pick a guild to link</span>
+          <button class="tm__link" data-act="close-guild-picker" type="button">Cancel</button>
+        </div>
+        ${_guildPicker.map((g) => {
+          const busy = _guildBusy === g.id;
+          return `
+          <div class="tm__guild tm__guild--pick">
+            <div class="tm__guild-text">
+              <span class="tm__guild-name">${g.tag ? `<span class="tm__guild-tag">[${escapeHtml(g.tag)}]</span> ` : ""}${escapeHtml(g.name || g.id)}</span>
+            </div>
+            <button class="tm__btn tm__btn--small tm__btn--primary" data-act="pick-guild" data-guild-id="${escapeHtml(g.id)}" type="button"${_guildBusy ? " disabled" : ""}>${busy ? `<span class="tm__spinner" aria-hidden="true"></span>Linking…` : "Link"}</button>
+          </div>`;
+        }).join("")}
+      </div>`;
+  } else {
+    foot = `<button class="tm__btn" data-act="link-guild" type="button">Link a guild</button>`;
+  }
+  const msg = _guildMsg
+    ? `<p class="tm__guild-msg${_guildMsg.error ? " tm__guild-msg--error" : ""}" role="status">${escapeHtml(_guildMsg.text)}</p>`
+    : "";
+  return `<div class="tm__section">${head}${list}${foot}${msg}</div>`;
 }
 
 /**
@@ -691,7 +727,9 @@ function _onBodyClick(e) {
   if (act === "pull") return _handlePull(btn);
   if (act === "delete-team") return _handleDelete();
   if (act === "leave-team") return _handleLeave();
-  if (act === "link-guild") return _handleLinkGuild(btn);
+  if (act === "link-guild") return _handleLinkGuild();
+  if (act === "pick-guild") return _handlePickGuild(btn.dataset.guildId);
+  if (act === "close-guild-picker") { _guildPicker = null; _guildMsg = null; return _render(); }
   if (act === "unlink-guild") return _handleUnlinkGuild(btn);
 }
 
@@ -880,40 +918,60 @@ async function _handleLeave() {
   }
 }
 
-/** Pick one of your account's guilds that isn't linked yet, and link it. */
-async function _handleLinkGuild(btn) {
+/** Open the inline picker with your account's guilds that aren't linked yet. */
+async function _handleLinkGuild() {
   const teamId = _teamId;
-  btn.disabled = true;
+  _guildPicker = "loading";
+  _guildMsg = null;
+  _render();
   let mine;
   try {
     mine = (await window.desktopApi.myGuilds()) || [];
   } catch (err) {
-    if (_teamId === teamId) _setStatus(err?.message || String(err), true);
-    return;
-  } finally {
-    if (btn.isConnected) btn.disabled = false;
+    if (_teamId !== teamId) return;
+    _guildPicker = null;
+    _guildMsg = { text: _guildError(err), error: true };
+    return _render();
   }
   if (_teamId !== teamId) return;
   const linked = new Set((_guilds || []).map((g) => String(g.guildId).toUpperCase()));
   const open = mine.filter((g) => !linked.has(String(g.id).toUpperCase()));
   if (!open.length) {
-    _setStatus(mine.length ? "All your guilds are already linked." : "Your GW2 account isn't in a guild.");
-    return;
+    _guildPicker = null;
+    _guildMsg = { text: mine.length ? "All your guilds are already linked." : "Your GW2 account isn't in a guild." };
+    return _render();
   }
-  const guildId = await showChoiceModal({
-    title: "Link a guild",
-    body: "Players in it will see this team's active comps in AxiDPS.",
-    choices: open.map((g) => ({ id: g.id, label: _guildLabel({ ...g, guildId: g.id }) })),
-  });
-  if (!guildId || _teamId !== teamId) return;
+  _guildPicker = open;
+  _render();
+}
+
+async function _handlePickGuild(guildId) {
+  const teamId = _teamId;
+  if (!guildId || _guildBusy) return;
+  const g = Array.isArray(_guildPicker) ? _guildPicker.find((x) => x.id === guildId) : null;
+  _guildBusy = guildId;
+  _guildMsg = null;
+  _render();
   try {
     await window.desktopApi.linkTeamGuild(teamId, guildId);
-    const name = open.find((g) => g.id === guildId)?.name || "the guild";
+    if (_teamId !== teamId) return;
+    _guildPicker = null;
+    _justLinked = String(guildId);
+    _guildMsg = { text: `Linked ${g?.name || "the guild"}. Its players see this team's active comps in AxiDPS.` };
     await _loadGuilds(teamId);
-    _setStatus(`Linked ${name}.`);
   } catch (err) {
-    if (_teamId === teamId) _setStatus(err?.message || String(err), true);
+    if (_teamId !== teamId) return;
+    _guildMsg = { text: _guildError(err), error: true };
+  } finally {
+    if (_teamId === teamId) { _guildBusy = null; _render(); }
   }
+}
+
+/** Plain words for a failed guild call: IPC errors arrive wrapped. */
+function _guildError(err) {
+  const raw = String(err?.message || err || "");
+  const m = raw.match(/Error: (.*)$/);
+  return (m ? m[1] : raw) || "That didn't work. Try again.";
 }
 
 async function _handleUnlinkGuild(btn) {
@@ -927,12 +985,19 @@ async function _handleUnlinkGuild(btn) {
     cancelLabel: "Cancel",
   });
   if (!teamId) return;
+  _guildBusy = row.dataset.guildId;
+  _guildMsg = null;
+  _justLinked = null;
+  _render();
   try {
     await window.desktopApi.unlinkTeamGuild(teamId, row.dataset.guildId);
+    if (_teamId !== teamId) return;
+    _guildMsg = { text: `Removed ${name}.` };
     await _loadGuilds(teamId);
-    _setStatus(`Removed ${name}.`);
   } catch (err) {
-    _setStatus(err?.message || String(err), true);
+    if (_teamId === teamId) _guildMsg = { text: _guildError(err), error: true };
+  } finally {
+    if (_teamId === teamId) { _guildBusy = null; _render(); }
   }
 }
 

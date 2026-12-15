@@ -141,8 +141,8 @@ export function initSettingsModal() {
                   <input class="settings-modal__input" id="sm-gw2key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
                   <button class="settings-modal__btn" id="sm-gw2key-save" type="button">Add key</button>
                 </div>
-                <div class="sm-teams-row" id="sm-gw2key-on" hidden>
-                  <span class="settings-modal__shared-info" id="sm-gw2key-account"></span>
+                <div class="sm-gw2key__linked" id="sm-gw2key-on" hidden>
+                  <span class="sm-gw2key__account"><span class="sm-gw2key__label">Linked to</span> <strong id="sm-gw2key-account"></strong></span>
                   <button class="settings-modal__btn settings-modal__btn--small" id="sm-gw2key-remove" type="button">Remove</button>
                 </div>
                 <span class="settings-modal__error" id="sm-gw2key-status" aria-live="polite"></span>
@@ -971,9 +971,7 @@ function _paintGw2Key(status) {
   const set = !!status?.set;
   _el.gw2KeyOff.hidden = set;
   _el.gw2KeyOn.hidden = !set;
-  _el.gw2KeyAccount.textContent = set
-    ? (status.accountName ? `Linked to ${status.accountName}` : "Key saved")
-    : "";
+  _el.gw2KeyAccount.textContent = set ? (status.accountName || "your GW2 account") : "";
 }
 
 async function _renderGw2Key() {
@@ -986,6 +984,8 @@ async function _saveGw2Key() {
   const key = _el.gw2KeyInput.value.trim();
   if (!key) { _setGw2KeyStatus("Paste a key first.", true); return; }
   _el.gw2KeySave.disabled = true;
+  _el.gw2KeyInput.disabled = true;
+  _el.gw2KeySave.textContent = "Checking…";
   _setGw2KeyStatus("");
   try {
     const out = await window.desktopApi.setGw2Key(key);
@@ -999,6 +999,8 @@ async function _saveGw2Key() {
     _setGw2KeyStatus(err?.message || String(err), true);
   } finally {
     _el.gw2KeySave.disabled = false;
+    _el.gw2KeyInput.disabled = false;
+    _el.gw2KeySave.textContent = "Add key";
   }
 }
 
