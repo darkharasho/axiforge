@@ -202,3 +202,75 @@ describe("renderer mechanics selection — Revenant underwater blocked legends",
     expect(underwaterActive.signatures).toEqual(terrestrialActive.signatures);
   });
 });
+
+describe("renderer mechanics selection — Vindicator F4 follows the grandmaster trait", () => {
+  const { buildMechanicSlotsForRender, getSkillOptionsByType } = require("../../../src/renderer/modules/skills");
+
+  // IDs, slots and trait links as returned by the GW2 API. Both F4 skills share
+  // Profession_4, so only the selected trait can tell them apart.
+  const VINDICATOR = 69;
+  const ARCHEMORUS_STRIKE = 81369;
+  const SHIELD_OF_SAINT_VIKTOR = 81450;
+  const FRIEND_OF_THE_LUXONS = 2257;
+  const HEATED_RIVALRY = 2232;
+  const FRIEND_OF_THE_KURZICKS = 2238;
+
+  const mechanic = (id, name, n) => ({
+    id, name, slot: `Profession_${n}`, type: "Profession", specialization: VINDICATOR,
+    professions: ["Revenant"], inProfessionEndpoint: true, flipSkill: 0, flags: [],
+  });
+  const grandmaster = (id, name, traitSkillIds) => ({
+    id, name, slot: "Major", tier: 3, specialization: VINDICATOR, traitSkillIds,
+  });
+  const skills = [
+    mechanic(62757, "Energy Meld", 2),
+    mechanic(62729, "Alliance Tactics", 3),
+    mechanic(ARCHEMORUS_STRIKE, "Archemorus's Strike", 4),
+    mechanic(SHIELD_OF_SAINT_VIKTOR, "Shield of Saint Viktor", 4),
+  ];
+  const traits = [
+    grandmaster(FRIEND_OF_THE_LUXONS, "Friend of the Luxons", [ARCHEMORUS_STRIKE]),
+    grandmaster(HEATED_RIVALRY, "Heated Rivalry", []),
+    grandmaster(FRIEND_OF_THE_KURZICKS, "Friend of the Kurzicks", [SHIELD_OF_SAINT_VIKTOR]),
+  ];
+  const legends = [{ id: "Legend7", swap: 62891 }, { id: "Legend2", swap: 28134 }];
+
+  function resolveSlots(grandmasterId, activeLegendSlot = 0) {
+    const catalog = {
+      profession: { id: "Revenant" }, skills, traits, legends,
+      skillById: new Map(skills.map((s) => [s.id, s])),
+      traitById: new Map(traits.map((t) => [t.id, t])),
+      legendById: new Map(legends.map((l) => [l.id, l])),
+      specializationById: new Map([[VINDICATOR, { id: VINDICATOR, elite: true }]]),
+    };
+    const specializations = [{ specializationId: VINDICATOR, majorChoices: { 1: 0, 2: 0, 3: grandmasterId } }];
+    const { mechSlots } = buildMechanicSlotsForRender({
+      catalog,
+      options: getSkillOptionsByType(catalog, specializations),
+      editor: {
+        profession: "Revenant", specializations,
+        skills: { healId: 0, utilityIds: [0, 0, 0], eliteId: 0 },
+        selectedLegends: ["Legend7", "Legend2"], activeLegendSlot, allianceTacticsForm: 0,
+      },
+      utilitySelection: [0, 0, 0], equippedWeapons: {},
+      mhKey: "mainhand1", ohKey: "offhand1", activeAttunement: "", activeKit: 0,
+    });
+    return Object.fromEntries(mechSlots.map((s) => [s.fKeyLabel, s.skill.id]));
+  }
+
+  test("Friend of the Luxons grants Archemorus's Strike", () => {
+    expect(resolveSlots(FRIEND_OF_THE_LUXONS)).toEqual({ F2: 62757, F3: 62729, F4: ARCHEMORUS_STRIKE });
+  });
+
+  test("Friend of the Kurzicks grants Shield of Saint Viktor", () => {
+    expect(resolveSlots(FRIEND_OF_THE_KURZICKS)).toEqual({ F2: 62757, F3: 62729, F4: SHIELD_OF_SAINT_VIKTOR });
+  });
+
+  test.each([["Heated Rivalry", HEATED_RIVALRY], ["no grandmaster", 0]])("%s has no F4", (_name, id) => {
+    expect(resolveSlots(id)).toEqual({ F2: 62757, F3: 62729 });
+  });
+
+  test("F4 stays available outside Legendary Alliance Stance", () => {
+    expect(resolveSlots(FRIEND_OF_THE_KURZICKS, 1)).toEqual({ F2: 62757, F4: SHIELD_OF_SAINT_VIKTOR });
+  });
+});

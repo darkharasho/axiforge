@@ -12,7 +12,7 @@ import {
   UNDERWATER_BLOCKED_LEGENDS,
   isPetAllowedInSlot,
 } from "./constants.js";
-import { escapeHtml, parseWeaponSlotNum } from "./utils.js";
+import { escapeHtml, getMajorTraitGrantedSkillIds, parseWeaponSlotNum } from "./utils.js";
 import { bindHoverPreview, selectDetail, buildSkillCard, showHoverPreview } from "./detail-panel.js";
 import { renderCustomSelect } from "./custom-select.js";
 import { computeStats, computeBoons } from "./engine-bridge.js";
@@ -437,9 +437,18 @@ export function buildMechanicSlotsForRender({
   // Deduplicate by slot: some skills have multiple contextual variants at the same slot
   // (e.g. Scrapper's "Function Gyro" has 3 toggle-phase variants, Mechanist's F4 has
   // "Crash Down / Mech Support / Recall Mech"). Keep only the first occurrence per slot.
-  const eliteSpecOptionsRaw = (nextOptions.profession || []).filter((s) =>
+  let eliteSpecOptionsRaw = (nextOptions.profession || []).filter((s) =>
     Number(s.specialization) === eliteSpecId && (s.type || "").toLowerCase() !== "toolbelt"
   );
+  // Vindicator F4 is granted by the grandmaster trait: Friend of the Luxons gives
+  // Archemorus's Strike, Friend of the Kurzicks gives Shield of Saint Viktor, and
+  // Heated Rivalry gives neither. Both share Profession_4, so drop the ones that
+  // aren't traited before the per-slot dedupe below picks the first.
+  if (eliteSpecId === 69) {
+    const traitGranted = getMajorTraitGrantedSkillIds(catalog);
+    const selected = getSelectedMajorTraitSkillIds(catalog, editor.specializations);
+    eliteSpecOptionsRaw = eliteSpecOptionsRaw.filter((s) => !traitGranted.has(s.id) || selected.has(s.id));
+  }
   const seenSlot = new Set();
   const eliteSpecOptions = eliteSpecOptionsRaw.filter((s) => {
     if (seenSlot.has(s.slot)) return false;
