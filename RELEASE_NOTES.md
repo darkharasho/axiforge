@@ -1,3 +1,9 @@
+## Version v1.7.10 — December 31, 2026
+
+### Bug Fixes
+
+- **Vindicator F4 skill.** The build editor always showed Archemorus's Strike as F4, whichever grandmaster trait you picked. F4 now follows the trait: **Friend of the Luxons** gives Archemorus's Strike, **Friend of the Kurzicks** gives Shield of Saint Viktor, and Heated Rivalry has no F4.
+
 ## Version v1.7.9 — December 15, 2026
 
 ### New Features
