@@ -1,3 +1,9 @@
+## Version v1.7.12 — January 2, 2027
+
+### Bug Fixes
+
+- **+3% to All Attributes.** Food and utility items with this bonus now raise your stats in the Attributes panel. Before, the bonus was listed but never added. This covers Snow Diamond Ornament, Decade Enhancement Station, Super Sharpening Polygon, Tray of Decade Desserts, Bag of Popped Candy Corn, New Year Rice Cake and Elder Draco-Pop. Hover a stat to see how much it adds.
+
 ## Version v1.7.11 — January 1, 2027
 
 ### Bug Fixes
