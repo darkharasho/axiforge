@@ -143,6 +143,53 @@ describe("computeAttributes", () => {
     expect(result.food.HealingPower).toBe(50);
   });
 
+  // "+3% to All Attributes" (Snow Diamond Ornament, Decade Enhancement Station,
+  // Tray of Decade Desserts, ...) raises each stat by 3% of its pre-conversion value.
+  const PCT_ALL = "+3% to All Attributes | +20% Karma | +10% Experience from Kills";
+
+  test("utility '+N% to All Attributes' raises every stat by that share of itself", () => {
+    const catalogs = makeCatalogs({
+      utilityById: new Map([[106880, { name: "Snow Diamond Ornament", buff: PCT_ALL }]]),
+    });
+    const ctx = makeCtx({
+      equipment: { slots: { chest: "Berserker's" }, weapons: {}, runes: {}, infusions: {}, utility: 106880 },
+    });
+    const result = computeAttributes(ctx, catalogs);
+    expect(result.utility.Power).toBe(34); // round(1141 * 3%)
+    expect(result.utility.Precision).toBe(33); // round(1101 * 3%)
+    expect(result.utility.Ferocity).toBe(3); // round(101 * 3%)
+    expect(result.utility.Vitality).toBe(30);
+    expect(result.utility.HealingPower).toBe(0);
+    expect(result.derived.health).toBe(computeAttributes(makeCtx(), makeCatalogs()).derived.health + 300);
+  });
+
+  test("utility '+N% to All Attributes' counts flat food but not assumed boons", () => {
+    const catalogs = makeCatalogs({
+      foodById: new Map([[101, { name: "Feast", buff: "+45 to All Attributes" }]]),
+      utilityById: new Map([[106880, { name: "Snow Diamond Ornament", buff: PCT_ALL }]]),
+    });
+    const ctx = makeCtx({
+      equipment: { slots: {}, weapons: {}, runes: {}, infusions: {}, food: 101, utility: 106880 },
+      assumedBoons: { might: 25 },
+    });
+    const result = computeAttributes(ctx, catalogs);
+    expect(result.utility.Power).toBe(31); // round(1045 * 3%)
+  });
+
+  test("food '+N% to All Attributes' applies and does not feed utility conversions", () => {
+    const catalogs = makeCatalogs({
+      foodById: new Map([[98924, { name: "Tray of Decade Desserts", buff: PCT_ALL }]]),
+      utilityById: new Map([[9443, { name: "Stone", buff: "Gain Power Equal to 10% of Your Precision" }]]),
+    });
+    const ctx = makeCtx({
+      equipment: { slots: {}, weapons: {}, runes: {}, infusions: {}, food: 98924, utility: 9443 },
+    });
+    const result = computeAttributes(ctx, catalogs);
+    expect(result.food.Precision).toBe(30);
+    expect(result.utility.Power).toBe(100);
+    expect(result.total.Power).toBe(1130);
+  });
+
   test("rune bonuses are cumulative per piece", () => {
     const catalogs = makeCatalogs({
       runeById: new Map([[24836, { name: "Scholar", bonuses: ["+25 Power", "+35 Ferocity", "+50 Power"] }]]),

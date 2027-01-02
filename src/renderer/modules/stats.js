@@ -130,6 +130,16 @@ function getExcludedSlots() {
   return excluded;
 }
 
+// Food/utility "+N% to All Attributes" — each stat gains N% of its pre-conversion value.
+const PERCENT_ALL_RE = /\+(\d+(?:\.\d+)?)%\s+to All Attributes/;
+
+/** The "+N% to All Attributes" bonuses in `buff` for a stat whose pre-conversion value is `base`. */
+function percentAllBonuses(buff, base) {
+  return [...(buff || "").matchAll(new RegExp(PERCENT_ALL_RE, "g"))]
+    .map((m) => ({ pct: m[1], value: Math.round((base || 0) * Number(m[1]) / 100) }))
+    .filter((b) => b.value);
+}
+
 /**
  * Compute a detailed breakdown of all sources contributing to a given stat key.
  * Returns an array of { source: string, value: number } entries.
@@ -196,6 +206,13 @@ export function computeStatBreakdown(statKey, assumedBoons = null, sigilStacks =
         } else {
           const key = MAP[m[2]] || m[2];
           if (key === statKey) entries.push({ source: `Food (${foodDef.name})`, value: Number(m[1]), icon: foodDef.icon, category: "food" });
+        }
+      }
+      // "+N% to All Attributes"
+      if (PERCENT_ALL_RE.test(foodDef.buff)) {
+        const { preConversion } = computeStats(state, assumedBoons, sigilStacks, activeSignets, traitBuffStacks);
+        for (const { pct, value } of percentAllBonuses(foodDef.buff, preConversion[statKey])) {
+          entries.push({ source: `Food (${foodDef.name}, ${pct}%)`, value, icon: foodDef.icon, category: "food" });
         }
       }
     }
@@ -276,17 +293,10 @@ export function computeStatBreakdown(statKey, assumedBoons = null, sigilStacks =
     const utilDef = upgradeCatalog.utilityById?.get(Number(utilityId));
     if (utilDef) {
       const MAP = { "Condition Damage": "ConditionDamage", "Healing Power": "HealingPower" };
-      // Percentage conversions — use pre-utility base stats to match the engine's
-      // preConvBase (base + equipment + food + runes + infusions + enrichment + signets).
-      // Using the full total inflates results because it includes the utility's own flat
-      // bonuses, trait conversions, and boon contributions.
-      const _er = computeStats(state, assumedBoons, sigilStacks, activeSignets, traitBuffStacks);
-      const _STAT_KEYS = ["Power", "Precision", "Toughness", "Vitality", "Ferocity", "ConditionDamage", "Expertise", "Concentration", "HealingPower"];
-      const preUtilBase = {};
-      for (const _k of _STAT_KEYS) {
-        preUtilBase[_k] = (_er.base[_k] || 0) + (_er.equipment[_k] || 0) + (_er.food[_k] || 0) +
-          (_er.runes[_k] || 0) + (_er.infusions[_k] || 0) + (_er.enrichment[_k] || 0) + (_er.signets[_k] || 0);
-      }
+      // Percentage conversions use the engine's pre-conversion snapshot. The full total
+      // would inflate them: it includes the utility's own flat bonuses, trait
+      // conversions and boons.
+      const preUtilBase = computeStats(state, assumedBoons, sigilStacks, activeSignets, traitBuffStacks).preConversion;
       const convRe = /Gain (Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise) Equal to (\d+(?:\.\d+)?)% of Your (Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise)/g;
       let m;
       while ((m = convRe.exec(utilDef.buff)) !== null) {
@@ -297,6 +307,10 @@ export function computeStatBreakdown(statKey, assumedBoons = null, sigilStacks =
         const sourceBase = (preUtilBase[sourceKey] || 0);
         const val = Math.round(sourceBase * pct);
         if (val) entries.push({ source: `${utilDef.name} (${m[2]}% of ${m[3]})`, value: val, category: "utility" });
+      }
+      // "+N% to All Attributes"
+      for (const { pct, value } of percentAllBonuses(utilDef.buff, preUtilBase[statKey])) {
+        entries.push({ source: `${utilDef.name} (${pct}%)`, value, category: "utility" });
       }
       // Conditional flat (writs)
       const writRe = /Gain (\d+) (Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise) When Health/g;
@@ -518,7 +532,7 @@ export function computeUpgradeModifiers() {
     const foodDef = upgradeCatalog.foodById?.get(Number(foodId));
     if (foodDef?.buff) {
       for (const segment of foodDef.buff.split(" | ")) {
-        if (FLAT_STAT_RE.test(segment)) continue;
+        if (FLAT_STAT_RE.test(segment) || PERCENT_ALL_RE.test(segment)) continue;
         const m = PCT_RE.exec(segment.trim());
         if (m) addMod(m[2], Number(m[1]));
       }
@@ -531,7 +545,7 @@ export function computeUpgradeModifiers() {
     const utilDef = upgradeCatalog.utilityById?.get(Number(utilityId));
     if (utilDef?.buff) {
       for (const segment of utilDef.buff.split(" | ")) {
-        if (FLAT_STAT_RE.test(segment)) continue;
+        if (FLAT_STAT_RE.test(segment) || PERCENT_ALL_RE.test(segment)) continue;
         const m = PCT_RE.exec(segment.trim());
         if (m) addMod(m[2], Number(m[1]));
       }

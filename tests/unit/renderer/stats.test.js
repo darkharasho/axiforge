@@ -7,7 +7,7 @@
  * damage estimates, so correctness is critical.
  */
 
-const { computeSlotStats, computeEquipmentStats, computeStatBreakdown, computeBuildConcentration } = require("../../../src/renderer/modules/stats");
+const { computeSlotStats, computeEquipmentStats, computeStatBreakdown, computeUpgradeModifiers, computeBuildConcentration } = require("../../../src/renderer/modules/stats");
 const { state } = require("../../../src/renderer/modules/state");
 const { ARMOR_DEFENSE_BY_WEIGHT, PROFESSION_WEIGHT } = require("../../../src/renderer/modules/constants");
 const { FURY_CRIT_CHANCE, FURY_CRIT_CHANCE_WVW } = require("../../../src/renderer/modules/engine-bridge");
@@ -924,6 +924,59 @@ describe("computeStatBreakdown — utility conversion uses pre-utility base (iss
     const { computeStats: getStats } = require("../../../src/renderer/modules/engine-bridge");
     const engineTotal = getStats(state).total.Power;
     expect(total).toBe(engineTotal);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// "+N% to All Attributes" consumables
+// ---------------------------------------------------------------------------
+
+describe("'+N% to All Attributes' food and utility", () => {
+  const STATS = ["Power", "Precision", "Toughness", "Vitality", "Ferocity",
+    "ConditionDamage", "HealingPower", "Expertise", "Concentration"];
+
+  beforeEach(() => {
+    state.activeCatalog = { skillById: new Map(), traitById: new Map(), specializationById: new Map() };
+    state.upgradeCatalog = {
+      foodById: new Map([[98924, { id: 98924, name: "Tray of Decade Desserts",
+        buff: "+3% to All Attributes | +10% Magic Find" }]]),
+      utilityById: new Map([
+        [106880, { id: 106880, name: "Snow Diamond Ornament", buff: "+3% to All Attributes | +20% Karma" }],
+        [9443, { id: 9443, name: "Superior Sharpening Stone", buff: "Gain Power Equal to 3% of Your Precision" }],
+      ]),
+      runeById: new Map(),
+      infusionById: new Map(),
+      enrichmentById: new Map(),
+    };
+  });
+  afterEach(() => {
+    state.activeCatalog = null;
+    state.upgradeCatalog = null;
+  });
+
+  test.each([["98924", ""], ["", "106880"], ["98924", "106880"], ["98924", "9443"]])(
+    "breakdown sums to the panel total (food %s, utility %s)", (food, utility) => {
+      state.editor = makeEditor({ chest: "Berserker's", legs: "Celestial" }, food, utility);
+      const totals = computeEquipmentStats();
+      for (const stat of STATS) {
+        const sum = computeStatBreakdown(stat).reduce((acc, e) => acc + e.value, 0);
+        expect([stat, sum]).toEqual([stat, totals[stat]]);
+      }
+    });
+
+  test("breakdown names the item and percentage", () => {
+    state.editor = makeEditor({}, "98924", "106880");
+    const entries = computeStatBreakdown("Power");
+    expect(entries.find((e) => e.category === "food")).toMatchObject({ source: "Food (Tray of Decade Desserts, 3%)", value: 30 });
+    expect(entries.find((e) => e.category === "utility")).toMatchObject({ source: "Snow Diamond Ornament (3%)", value: 30 });
+  });
+
+  test("is not repeated as a separate modifier, since the stats include it", () => {
+    state.editor = makeEditor({}, "98924", "106880");
+    const mods = computeUpgradeModifiers();
+    expect(mods.has("to All Attributes")).toBe(false);
+    expect(mods.get("Karma")).toBe(20);
+    expect(mods.get("Magic Find")).toBe(10);
   });
 });
 

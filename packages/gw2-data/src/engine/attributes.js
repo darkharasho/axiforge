@@ -58,6 +58,7 @@ const RUNE_REGEX = /\+(\d+)\s+(Condition Damage|Healing Power|Healing|Power|Prec
 const UTILITY_CONVERSION_REGEX = /Gain (Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise) Equal to (\d+(?:\.\d+)?)% of Your (Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise)/g;
 const UTILITY_WRIT_REGEX = /Gain (\d+) (Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise) When Health/g;
 const UTILITY_FLAT_REGEX = /\+(\d+)\s+(Condition Damage|Healing Power|Power|Precision|Toughness|Vitality|Ferocity|Concentration|Expertise)/g;
+const PERCENT_ALL_REGEX = /\+(\d+(?:\.\d+)?)%\s+to All Attributes/g;
 
 // ---------------------------------------------------------------------------
 // Helper: create zeroed stat object
@@ -167,6 +168,20 @@ function parseFoodBuff(buffText) {
 }
 
 // ---------------------------------------------------------------------------
+// Parse "+N% to All Attributes" (food and utility items): each stat gains N% of
+// its own pre-conversion value.
+// ---------------------------------------------------------------------------
+function parsePercentAllBuff(buffText, preConvTotal) {
+  const stats = zeroStats();
+  if (!buffText) return stats;
+  for (const match of buffText.matchAll(PERCENT_ALL_REGEX)) {
+    const pct = parseFloat(match[1]);
+    for (const key of ALL_STAT_KEYS) stats[key] += Math.round((preConvTotal[key] || 0) * pct / 100);
+  }
+  return stats;
+}
+
+// ---------------------------------------------------------------------------
 // Parse rune bonus text (single bonus string)
 // ---------------------------------------------------------------------------
 function parseRuneBonus(bonusText) {
@@ -217,6 +232,10 @@ function parseUtilityBuff(buffText, preConvTotal) {
     const key = FOOD_STAT_MAP[match[2]] || match[2];
     if (key in stats) stats[key] += value;
   }
+
+  // Pattern 4: percentage of every stat ("+N% to All Attributes")
+  const percentAll = parsePercentAllBuff(buffText, preConvTotal);
+  for (const key of ALL_STAT_KEYS) stats[key] += percentAll[key];
 
   return stats;
 }
@@ -421,6 +440,13 @@ function computeAttributes(ctx, catalogs) {
   for (const key of ALL_STAT_KEYS) {
     preConvBase[key] = (base[key] || 0) + equipmentStats[key] + foodStats[key] +
       runeStats[key] + infusionStats[key] + enrichmentStats[key] + signetStats[key];
+  }
+
+  // Food "+N% to All Attributes" is a conversion too: added after the snapshot so
+  // it doesn't feed utility or trait conversions.
+  if (equipment.food && catalogs.foodById) {
+    const percentAll = parsePercentAllBuff(catalogs.foodById.get(equipment.food)?.buff, preConvBase);
+    for (const key of ALL_STAT_KEYS) foodStats[key] += percentAll[key];
   }
 
   // Parse utility buff using preConvBase as the source for % conversions
@@ -637,6 +663,7 @@ function computeAttributes(ctx, catalogs) {
     boons: boonStats,
     sigils: sigilStats,
     traitBuffs: traitBuffStats,
+    preConversion: preConvBase,
     total,
     derived,
   };
