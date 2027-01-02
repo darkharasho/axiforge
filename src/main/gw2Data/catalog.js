@@ -246,6 +246,30 @@ function applyWikiFacts(entity, wikiFactsById, overridesMap, rechargeOverrides) 
   _applyRechargeOverride(entity, rechargeOverrides);
 }
 
+// Copy a trait's buff onto every skill of one weapon as a traited fact, for
+// traits the API only describes on the trait (TRAIT_WEAPON_SKILL_BUFFS). Runs
+// after wiki enrichment so the copy takes the trait's PvE value; WvW/PvP take
+// the trait's mode value when the tooltip merges it.
+function applyTraitWeaponSkillBuffs(traits, skills, defs = TRAIT_WEAPON_SKILL_BUFFS) {
+  const traitById = new Map((traits || []).map((t) => [Number(t.id), t]));
+  for (const def of defs || []) {
+    const trait = traitById.get(def.traitId);
+    if (!trait) continue;
+    const status = def.status.toLowerCase();
+    const buff = (trait.facts || []).find((f) => String(f.status || "").trim().toLowerCase() === status);
+    if (!buff) continue;
+    for (const skill of skills || []) {
+      if (skill.weaponType !== def.weaponType) continue;
+      const list = Array.isArray(skill.traitedFacts) ? skill.traitedFacts : [];
+      const present = list.some((tf) => Number(tf.requires_trait) === def.traitId
+        && String(tf.status || "").trim().toLowerCase() === status);
+      if (present) continue;
+      const { overrides: _o, requires_trait: _r, ...fact } = buff;
+      skill.traitedFacts = [...list, { ...fact, type: fact.type || "Buff", requires_trait: def.traitId }];
+    }
+  }
+}
+
 const {
   KNOWN_SKILL_DESCRIPTION_OVERRIDES,
   KNOWN_SKILL_FACTS_OVERRIDES,
@@ -278,6 +302,7 @@ const {
   KNOWN_SKILL_ATTUNEMENT_OVERRIDES,
   EVOKER_F5_EXTRA_VARIANTS,
   UNTAMED_UNLEASHED_AMBUSH,
+  TRAIT_WEAPON_SKILL_BUFFS,
 } = require("./overrides");
 
 // Pet ID → wiki family name for disambiguation of pet skills.
@@ -1009,6 +1034,7 @@ async function _buildProfessionCatalog(professionId, lang = "en", gameMode = "pv
   for (const ws of mappedWeaponSkills) {
     applyWikiFacts(ws, wikiFactsById, KNOWN_SKILL_FACTS_OVERRIDES, KNOWN_SKILL_RECHARGE_OVERRIDES);
   }
+  applyTraitWeaponSkillBuffs(mappedTraits, [...mappedSkills, ...mappedWeaponSkills]);
   // Apply wiki facts to pet skills (nested inside pets[].skills[])
   for (const pet of pets) {
     for (const skill of pet.skills) {
@@ -1218,6 +1244,7 @@ module.exports = {
   clearCatalogCache,
   _transferIcons,
   _applyWikiFacts: applyWikiFacts,
+  _applyTraitWeaponSkillBuffs: applyTraitWeaponSkillBuffs,
   _applyRechargeOverride,
   _resolveSkillSpecialization,
   _validateProfessions: validateProfessions,

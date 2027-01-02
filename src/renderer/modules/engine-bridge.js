@@ -34,6 +34,7 @@ export const {
   AQUATIC_SLOTS,
   LAND_ONLY_SLOTS,
   traitedFactsForMode,
+  mergeTraitedFacts,
 } = engine;
 
 // Cache overrides — loaded once, immutable

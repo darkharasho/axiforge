@@ -308,7 +308,7 @@ describe("resolveEntityFacts — traited_facts overrides", () => {
 // ---------------------------------------------------------------------------
 // Edge cases
 // ---------------------------------------------------------------------------
-// WvW mode — traited_facts must NOT be applied to wvwFacts (issue #269)
+// WvW mode — traited_facts on a mode split (issues #269, Discord trait-boon reports)
 // ---------------------------------------------------------------------------
 
 describe("resolveEntityFacts — WvW mode traited_facts isolation", () => {
@@ -320,12 +320,11 @@ describe("resolveEntityFacts — WvW mode traited_facts isolation", () => {
     state.editor = { gameMode: "pve", specializations: [] };
   });
 
-  test("does not append traited_facts to wvwFacts when in WvW mode", () => {
-    // Mirrors the Dazzling Hammer (Radiant Forge 2) bug: a traited_fact for
-    // Alacrity (overrides: null) was appended to the WvW fact list even though
-    // the wiki's WvW split doesn't include Alacrity.  The GW2 API's traited_facts
-    // reference PvE fact positions and carry PvE-balanced values; they must not
-    // be applied when the base fact set is the WvW split.
+  test("does not append a PvE-only traited buff to wvwFacts (#269)", () => {
+    // Mirrors the Dazzling Hammer (Radiant Forge 2) bug: Resplendent Weaponry's
+    // traited Alacrity (overrides: null) is PvE-only — the trait's own wiki
+    // split grants might and fury in WvW/PvP instead. The PvE override of
+    // Might (index 0) must not touch the WvW list either.
     const entity = {
       facts: [
         { type: "Buff", status: "Might", duration: 8, apply_count: 8, text: "Might" },
@@ -343,8 +342,15 @@ describe("resolveEntityFacts — WvW mode traited_facts isolation", () => {
       ],
     };
 
-    // Simulate trait 1234 being active
+    // Simulate trait 1234 being active, with Resplendent Weaponry's split
     state.editor.specializations = [{ majorChoices: { 1: 1234 } }];
+    state.activeCatalog = {
+      traitById: new Map([[1234, {
+        id: 1234,
+        facts: [{ type: "Buff", status: "Alacrity", duration: 4 }],
+        wvwFacts: [{ type: "Buff", status: "Might", duration: 8 }, { type: "Buff", status: "Fury", duration: 5 }],
+      }]]),
+    };
 
     const result = resolveEntityFacts(entity);
 
@@ -371,12 +377,13 @@ describe("resolveEntityFacts — WvW mode traited_facts isolation", () => {
     expect(statuses).toContain("Alacrity");
   });
 
-  test("does not apply traited_facts in PvP mode when pvpFacts are present", () => {
+  test("does not apply a buff the skill's own split removed in PvP", () => {
     state.editor = { gameMode: "pvp", specializations: [{ majorChoices: { 1: 1234 } }] };
 
     const entity = {
       facts: [
         { type: "Buff", status: "Might", duration: 8, apply_count: 8, text: "Might" },
+        { type: "Buff", status: "Alacrity", duration: 3, apply_count: 1, text: "Alacrity" },
       ],
       pvpFacts: [
         { type: "Buff", status: "Might", duration: 8, apply_count: 3, text: "Might" },

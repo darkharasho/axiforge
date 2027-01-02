@@ -3,7 +3,7 @@ import { WEAPON_STRENGTH_MIDPOINT, BOON_CONDITION_ICONS, FACT_TYPE_ICONS } from 
 import { escapeHtml, tierLabel, normalizeText, stripGw2Markup, getMajorTraitGrantedSkillIds } from "./utils.js";
 import { computeUpgradeModifiers } from "./stats.js";
 import { getAssumedBoons } from "./equipment.js";
-import { BUFF_FACT_TYPES, computeStats, traitedFactsForMode } from "./engine-bridge.js";
+import { BUFF_FACT_TYPES, computeStats, mergeTraitedFacts, traitedFactsForMode } from "./engine-bridge.js";
 
 let _readOnly = false;
 export function setReadOnly(val) { _readOnly = val; }
@@ -243,11 +243,9 @@ export function bindHoverPreview(node, kind, entityProvider) {
  *       overrides       – 0-based index into facts[] to replace (required; see below)
  *       …fact fields    – type, text, value, etc.
  *
- * Only traited_facts WITH an `overrides` index are applied — they replace the base fact at
- * that index with an updated value (e.g., a stat that improves when a trait is active).
- * Entries without `overrides` would append extra facts representing conditional gameplay
- * states (e.g., "while in berserk mode") that are too context-dependent for a tooltip and
- * would otherwise cause fact bloat when any matching trait is selected.
+ * On PvE facts an entry with `overrides` replaces the base fact at that index and one
+ * without is appended. On a WvW/PvP list only trait-added buffs the list lacks are
+ * appended (mergeTraitedFacts in @axiapps/gw2-data/engine).
  */
 export function resolveEntityFacts(entity) {
   const gameMode = state.editor?.gameMode || "pve";
@@ -282,13 +280,11 @@ export function resolveEntityFacts(entity) {
     gameMode,
   );
 
-  // Apply traited_facts overrides only when using PvE facts as the base.
-  // The GW2 API's traited_facts carry PvE-balanced values and reference PvE
-  // fact positions via overrides indices — applying them to WvW/PvP fact
-  // arrays misplaces overrides and surfaces PvE-only conditional effects
-  // (e.g. Alacrity) that do not exist in those game modes.
+  // Merge the active traits' facts (green in the tooltip). On a WvW/PvP fact
+  // list the PvE override indices don't apply, so only trait-added buffs the
+  // mode list lacks are appended — see mergeTraitedFacts.
   let result = baseFacts;
-  if (traitedFacts.length && usingPveFacts) {
+  if (traitedFacts.length) {
     // Collect active trait IDs — both major choices and minor traits.
     const activeTraitIds = new Set();
     const catalog = state.activeCatalog;
@@ -303,19 +299,12 @@ export function resolveEntityFacts(entity) {
         if (minorId) activeTraitIds.add(Number(minorId));
       }
     }
-    if (activeTraitIds.size) {
-      result = [...baseFacts];
-      for (const tf of traitedFacts) {
-        if (!activeTraitIds.has(Number(tf.requires_trait))) continue;
-        const { requires_trait: _r, overrides, ...factData } = tf;
-        factData._traitedFact = true;
-        if (overrides !== undefined && overrides !== null && overrides >= 0 && overrides < result.length) {
-          result[overrides] = factData;
-        } else if (overrides === undefined || overrides === null) {
-          result.push(factData);
-        }
-      }
-    }
+    result = mergeTraitedFacts(baseFacts, traitedFacts, activeTraitIds, {
+      modeSplit: !usingPveFacts,
+      pveFacts: entity.facts,
+      traitById: catalog?.traitById || new Map(),
+      gameMode,
+    }).facts;
   }
 
   // Deduplicate — always runs regardless of traitedFacts.

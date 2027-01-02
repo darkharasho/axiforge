@@ -474,7 +474,16 @@ const UNTAMED_UNLEASHED_AMBUSH = [
   63336,  // Deft Strike (Sword)
 ];
 
+// Traits that add a boon to every skill of one weapon. The API lists these on
+// the trait only, never as the weapon skills' traited_facts, so the tooltip
+// had nothing to show in green. The catalog copies the trait's own buff fact
+// onto each matching weapon skill as a traited fact.
+const TRAIT_WEAPON_SKILL_BUFFS = [
+  { traitId: 964, weaponType: "Warhorn", status: "Regeneration" }, // Windborne Notes (Ranger)
+];
+
 module.exports = {
+  TRAIT_WEAPON_SKILL_BUFFS,
   KNOWN_SKILL_DESCRIPTION_OVERRIDES,
   _IC,
   FACT_ICONS,

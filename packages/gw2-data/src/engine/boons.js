@@ -5,7 +5,7 @@ const {
   BOON_DISPLAY_ORDER, CONDITION_DISPLAY_ORDER, CONDITION_VERB_FORMS,
   BUFF_FACT_TYPES,
 } = require("./constants");
-const { factsForMode, traitedFactsForMode } = require("./facts");
+const { factsForMode, traitedFactsForMode, mergeTraitedFacts } = require("./facts");
 
 function normalizeName(status) {
   return CONDITION_NAME_NORMALIZE[status] || status;
@@ -133,27 +133,19 @@ function analyzeBoons(skills, traits, overrides, activeTraitIds, relics, gameMod
     const baseFacts = factsForMode(entity, gameMode);
     const description = entity.description || "";
 
-    // Merge traited_facts when the required trait is active (mirrors detail-panel logic).
-    // Entries with an `overrides` index replace the base fact at that position;
-    // entries without `overrides` are appended (e.g., Specter Wells gaining Resistance).
-    let facts = baseFacts;
-    // Facts a trait appends to the skill. The skill's description predates the
-    // trait, so it never names these boons (#350).
-    const appendedTraitFacts = new Set();
+    // Merge traited_facts when the required trait is active (shared with the
+    // tooltip via mergeTraitedFacts). Facts a trait appends to the skill are
+    // tracked because the skill's description predates the trait and never
+    // names those boons (#350).
     const traitedFacts = traitedFactsForMode(entity.traitedFacts, traitById, gameMode);
-    if (traitedFacts.length && activeTraitIds && activeTraitIds.size) {
-      facts = [...baseFacts];
-      for (const tf of traitedFacts) {
-        if (!activeTraitIds.has(Number(tf.requires_trait))) continue;
-        const { requires_trait: _r, overrides, ...factData } = tf;
-        if (overrides !== undefined && overrides !== null && overrides >= 0 && overrides < facts.length) {
-          facts[overrides] = factData;
-        } else if (overrides === undefined || overrides === null) {
-          facts.push(factData);
-          appendedTraitFacts.add(factData);
-        }
-      }
-    }
+    const merged = mergeTraitedFacts(baseFacts, traitedFacts, activeTraitIds, {
+      modeSplit: baseFacts !== entity.facts && (Array.isArray(entity.wvwFacts) || Array.isArray(entity.pvpFacts)),
+      pveFacts: entity.facts,
+      traitById,
+      gameMode,
+    });
+    let facts = merged.facts;
+    const appendedTraitFacts = merged.appended;
 
     if (isTieredBurst(entity)) facts = keepFullAdrenalineTier(facts);
 

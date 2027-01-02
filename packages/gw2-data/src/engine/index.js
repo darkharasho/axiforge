@@ -6,7 +6,7 @@ const { computeTooltip } = require("./tooltips");
 const { buildInteractionGraph } = require("./graph");
 const { analyzeBoons, isAllyTargeted, normalizeName } = require("./boons");
 const { analyzeCombos } = require("./combos");
-const { factsForMode, traitedFactsForMode } = require("./facts");
+const { factsForMode, traitedFactsForMode, mergeTraitedFacts } = require("./facts");
 const { loadOverrides, getOverride } = require("./overrides");
 const {
   STAT_COMBOS, STAT_COMBOS_BY_LABEL, getStatCombo, getEffectiveStats,
@@ -70,6 +70,7 @@ module.exports = {
   analyzeCombos,
   factsForMode,
   traitedFactsForMode,
+  mergeTraitedFacts,
   loadOverrides,
   getOverride,
   // Constants

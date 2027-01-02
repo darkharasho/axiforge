@@ -70,4 +70,71 @@ function traitedFactsForMode(traitedFacts, traits, gameMode) {
   });
 }
 
-module.exports = { factsForMode, traitedFactsForMode };
+/**
+ * Merge a skill's active traited facts into its base facts for one game mode.
+ *
+ * The API's traited facts are PvE data: `overrides` indexes the PvE fact list
+ * and values are PvE-balanced. On PvE facts (`modeSplit` false) an entry with
+ * `overrides` replaces that fact and one without is appended.
+ *
+ * A WvW/PvP fact list comes from the wiki in its own order, so the PvE indices
+ * mean nothing there. Skipping traited facts outright hid every trait-added
+ * boon on mode-split skills (Call of Valor's Resistance from Roaring Reveille,
+ * Doubled Standards' Resolution on three banners). Instead a traited *buff* is
+ * appended when the mode list does not already grant that effect; a buff the
+ * mode list has keeps its mode value, and non-buff facts (PvE numbers) are
+ * left out. So is a buff the skill's PvE list grants but its mode list lacks:
+ * there the wiki split removed it for the mode. PvE-only trait effects
+ * (Resplendent Weaponry's Alacrity on Dazzling Hammer, #269) are already
+ * dropped by traitedFactsForMode. The duration comes from the requiring trait's facts for the mode
+ * when they name that effect exactly once.
+ *
+ * @param {Object[]} baseFacts - Facts for the mode
+ * @param {Object[]} traitedFacts - Already filtered by traitedFactsForMode
+ * @param {Set<number>} activeTraitIds
+ * @param {Object} [opts]
+ * @param {boolean} [opts.modeSplit] - baseFacts is a WvW/PvP list, not PvE
+ * @param {Object[]} [opts.pveFacts] - The entity's PvE facts (mode split only)
+ * @param {Map<number,Object>} [opts.traitById]
+ * @param {string} [opts.gameMode]
+ * @returns {{ facts: Object[], appended: Set<Object> }} appended holds facts a
+ *   trait added (not replaced); every merged fact carries `_traitedFact: true`.
+ */
+function mergeTraitedFacts(baseFacts, traitedFacts, activeTraitIds, opts = {}) {
+  const base = Array.isArray(baseFacts) ? baseFacts : [];
+  const appended = new Set();
+  if (!Array.isArray(traitedFacts) || !traitedFacts.length || !activeTraitIds || !activeTraitIds.size) {
+    return { facts: base, appended };
+  }
+  const { modeSplit = false, traitById = new Map(), gameMode = "pve", pveFacts = [] } = opts;
+  const facts = [...base];
+  const modeStatuses = new Set(base.map(_statusKey).filter(Boolean));
+  const pveStatuses = new Set((pveFacts || []).map(_statusKey).filter(Boolean));
+  for (const tf of traitedFacts) {
+    const traitId = Number(tf.requires_trait);
+    if (!activeTraitIds.has(traitId)) continue;
+    const { requires_trait: _r, overrides, ...factData } = tf;
+    factData._traitedFact = true;
+    const hasIndex = overrides !== undefined && overrides !== null;
+    if (!modeSplit) {
+      if (hasIndex) {
+        if (overrides >= 0 && overrides < facts.length) facts[overrides] = factData;
+      } else {
+        facts.push(factData);
+        appended.add(factData);
+      }
+      continue;
+    }
+    const status = _statusKey(factData);
+    if (!status || modeStatuses.has(status) || pveStatuses.has(status)) continue;
+    const trait = traitById.get(traitId);
+    const same = trait ? factsForMode(trait, gameMode).filter((f) => _statusKey(f) === status) : [];
+    if (same.length === 1 && same[0].duration != null) factData.duration = same[0].duration;
+    facts.push(factData);
+    appended.add(factData);
+    modeStatuses.add(status);
+  }
+  return { facts, appended };
+}
+
+module.exports = { factsForMode, traitedFactsForMode, mergeTraitedFacts };
