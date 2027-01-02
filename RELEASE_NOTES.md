@@ -1,3 +1,10 @@
+## Version v1.7.11 — January 1, 2027
+
+### Bug Fixes
+
+- **Trait boons missing from skill tooltips.** Skills with separate WvW/PvP values didn't show the boons a trait adds. Call of Valor now shows Resistance with **Roaring Reveille**, and Banner of Tactics, Banner of Discipline and Battle Standard show Resolution with **Doubled Standards**. Boon coverage counts these too.
+- **Windborne Notes.** Ranger warhorn skills (Hunter's Call, Call of the Wild) now show the Regeneration the trait grants: 6s in PvE, 4s in WvW and PvP.
+
 ## Version v1.7.10 — December 31, 2026
 
 ### Bug Fixes
